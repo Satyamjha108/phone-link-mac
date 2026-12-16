@@ -22,6 +22,9 @@ public enum WireMessageType: String, Codable, Sendable {
     case clipboardUpdate = "clipboard_update"
     case ringPhone = "ring_phone"
     case mediaControl = "media_control"
+    case screenTouch = "screen_touch"
+    case screenNav = "screen_nav"
+    case screenMirrorControl = "screen_mirror_control"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -251,6 +254,23 @@ public struct RingPhonePayload: Codable, Sendable, Equatable {
 
 public struct MediaControlPayload: Codable, Sendable, Equatable {
     public let action: String // "play_pause", "next", "prev", "vol_up", "vol_down"
+    public init(action: String) { self.action = action }
+}
+
+public struct ScreenTouchPayload: Codable, Sendable, Equatable {
+    public let action: String // "tap" | "swipe"
+    public let x1: Double
+    public let y1: Double
+    public let x2: Double?
+    public let y2: Double?
+
+    public init(action: String, x1: Double, y1: Double, x2: Double? = nil, y2: Double? = nil) {
+        self.action = action; self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2
+    }
+}
+
+public struct ScreenNavPayload: Codable, Sendable, Equatable {
+    public let action: String // "back" | "home" | "recents"
     public init(action: String) { self.action = action }
 }
 

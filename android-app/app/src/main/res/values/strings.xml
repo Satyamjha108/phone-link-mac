@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Allows Phone Link for Mac to perform taps, swipes, and Back/Home/Recents navigation when mirroring your screen.</string>
+</resources>

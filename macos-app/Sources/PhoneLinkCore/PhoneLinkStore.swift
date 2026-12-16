@@ -51,10 +51,13 @@ public final class PhoneLinkStore: ObservableObject {
 
     @Published public var isAudioBridgeActive: Bool = false
     @Published public var isMicMuted: Bool = false
+    @Published public var latestScreenImage: NSImage?
+    @Published public var isScreenMirrorActive: Bool = false
 
     private let server = PhoneLinkServer()
     private let audioBridge = CallAudioBridge()
     private let fileServer = FileTransferServer()
+    private let screenMirrorServer = ScreenMirrorServer()
     private let hasBundleIdentifier = Bundle.main.bundleIdentifier != nil
 
     public var qrPayload: String {
@@ -82,10 +85,12 @@ public final class PhoneLinkStore: ObservableObject {
         self.pairingPin = server.currentPin
         server.delegate = self
         fileServer.delegate = self
+        screenMirrorServer.delegate = self
         if autoStart {
             requestNotificationPermissionIfBundled()
             server.start()
             fileServer.start()
+            screenMirrorServer.start()
             refreshBluetoothStatus()
         }
     }
@@ -154,6 +159,24 @@ public final class PhoneLinkStore: ObservableObject {
 
     public func sendMedia(_ action: String) {
         server.sendMediaControl(action: action)
+    }
+
+    public func sendScreenTap(xNorm: Double, yNorm: Double) {
+        server.sendScreenTouch(action: "tap", x1: xNorm, y1: yNorm)
+    }
+
+    public func sendScreenSwipe(x1: Double, y1: Double, x2: Double, y2: Double) {
+        server.sendScreenTouch(action: "swipe", x1: x1, y1: y1, x2: x2, y2: y2)
+    }
+
+    public func sendScreenNav(_ action: String) {
+        server.sendScreenNav(action: action)
+    }
+
+    public func stopScreenMirror() {
+        server.sendScreenMirrorControl(enabled: false)
+        isScreenMirrorActive = false
+        latestScreenImage = nil
     }
 
     public func placeCall(to phoneNumber: String) {
@@ -394,6 +417,21 @@ extension PhoneLinkStore: FileTransferDelegate {
     nonisolated public func fileTransferDidSend(fileName: String, fileSize: Int64, localPath: String) {
         Task { @MainActor in
             self.sharedFiles.insert(SharedFileItem(fileName: fileName, fileSize: fileSize, localPath: localPath, isOutgoing: true), at: 0)
+        }
+    }
+}
+
+extension PhoneLinkStore: ScreenMirrorDelegate {
+    nonisolated public func screenMirrorDidReceiveFrame(_ image: NSImage) {
+        Task { @MainActor in
+            self.isScreenMirrorActive = true
+            self.latestScreenImage = image
+        }
+    }
+
+    nonisolated public func screenMirrorDidDisconnect() {
+        Task { @MainActor in
+            self.isScreenMirrorActive = false
         }
     }
 }

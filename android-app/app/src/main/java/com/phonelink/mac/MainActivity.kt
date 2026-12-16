@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -44,6 +45,20 @@ class MainActivity : AppCompatActivity() {
             FileTransferClient.sendFileToMac(this, host, uri) { msg ->
                 runOnUiThread { statusText.text = "Status: $msg" }
             }
+        }
+    }
+
+    private val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
+        if (result.resultCode == RESULT_OK && data != null && host.isNotEmpty()) {
+            val intent = Intent(this, ScreenMirrorService::class.java).apply {
+                putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenMirrorService.EXTRA_DATA, data)
+                putExtra(ScreenMirrorService.EXTRA_HOST, host)
+            }
+            runCatching { ContextCompat.startForegroundService(this, intent) }
+            statusText.text = "Status: Casting phone screen to Mac"
         }
     }
 
@@ -140,6 +155,18 @@ class MainActivity : AppCompatActivity() {
             runCatching { filePicker.launch(arrayOf("*/*")) }
         }
 
+        val screenCastBtn = styledButton("Start Screen Share (Cast to Mac)", "#7C3AED") {
+            val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
+            if (host.isEmpty()) {
+                statusText.text = "Status: Connect to Mac first before casting screen"
+                return@styledButton
+            }
+            runCatching {
+                val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+            }
+        }
+
         val sendClipBtn = styledButton("Send Phone Clipboard -> Mac", "#0F766E") {
             runCatching {
                 val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -165,10 +192,18 @@ class MainActivity : AppCompatActivity() {
             requestNeededPermissions()
         }
 
+        val accessBtn = styledButton("3. Enable Remote Touch Control (Accessibility)", "#1E293B") {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+
+        toolsCard.addView(screenCastBtn)
         toolsCard.addView(sendFileBtn)
         toolsCard.addView(sendClipBtn)
         toolsCard.addView(notifAccessBtn)
         toolsCard.addView(permsBtn)
+        toolsCard.addView(accessBtn)
 
         val footer = TextView(this).apply {
             text = "Made by Satyam Kumar • v2.0"

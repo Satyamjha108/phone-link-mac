@@ -36,11 +36,25 @@ object CallAudioStreamer {
             try {
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                 @Suppress("DEPRECATION")
-                audioManager.isSpeakerphoneOn = true
+                if (!audioManager.isBluetoothScoOn && !audioManager.isBluetoothA2dpOn) {
+                    audioManager.isSpeakerphoneOn = true
+                }
 
-                val sock = Socket()
-                sock.connect(InetSocketAddress(host, AUDIO_PORT), 5000)
-                socket = sock
+                // Retry briefly in case Mac's audio listener is still binding port 48722
+                var sock: Socket? = null
+                for (attempt in 1..5) {
+                    if (!running.get()) break
+                    try {
+                        val s = Socket()
+                        s.connect(InetSocketAddress(host, AUDIO_PORT), 2000)
+                        sock = s
+                        break
+                    } catch (_: Exception) {
+                        Thread.sleep(250)
+                    }
+                }
+                val connectedSock = sock ?: throw IllegalStateException("Could not connect to Mac audio port")
+                socket = connectedSock
 
                 val recBufSize = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
@@ -83,8 +97,8 @@ object CallAudioStreamer {
                 audioRecord.startRecording()
                 audioTrack.play()
 
-                val outStream: OutputStream = sock.getOutputStream()
-                val inStream: InputStream = sock.getInputStream()
+                val outStream: OutputStream = connectedSock.getOutputStream()
+                val inStream: InputStream = connectedSock.getInputStream()
 
                 // Reader thread: Mac Mic -> Phone Speaker
                 val playerThread = Thread {

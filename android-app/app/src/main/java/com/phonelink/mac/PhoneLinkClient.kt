@@ -222,6 +222,27 @@ object PhoneLinkClient {
             "media_control" -> {
                 handleMediaControl(context, payload.optString("action"))
             }
+            "screen_touch" -> {
+                val action = payload.optString("action")
+                val x1 = payload.optDouble("x1", 0.5)
+                val y1 = payload.optDouble("y1", 0.5)
+                val svc = PhoneRemoteAccessibilityService.instance
+                if (action == "tap") {
+                    svc?.performTap(x1, y1)
+                } else if (action == "swipe") {
+                    val x2 = payload.optDouble("x2", x1)
+                    val y2 = payload.optDouble("y2", y1)
+                    svc?.performSwipe(x1, y1, x2, y2)
+                }
+            }
+            "screen_nav" -> {
+                PhoneRemoteAccessibilityService.instance?.performNav(payload.optString("action"))
+            }
+            "screen_mirror_control" -> {
+                if (!payload.optBoolean("enabled", true)) {
+                    ScreenMirrorService.activeInstance?.stopSelf()
+                }
+            }
             "dismiss_notification" -> {
                 val id = payload.optString("id")
                 if (id.isNotEmpty()) onDismissNotificationRequested?.invoke(id)
@@ -239,13 +260,31 @@ object PhoneLinkClient {
     @SuppressLint("MissingPermission")
     private fun placeCall(context: Context, phoneNumber: String) {
         mainHandler.post {
-            runCatching {
-                val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(phoneNumber)}")).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            val cleanNumber = phoneNumber.trim()
+            if (cleanNumber.isEmpty()) return@post
+            val uri = Uri.fromParts("tel", cleanNumber, null)
+
+            // Preferred on Android 6+: TelecomManager.placeCall works even when app is in background
+            val placedViaTelecom = runCatching {
+                val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+                if (telecom != null) {
+                    telecom.placeCall(uri, android.os.Bundle())
+                    true
+                } else {
+                    false
                 }
-                context.startActivity(intent)
-            }.onFailure {
-                Log.e(TAG, "placeCall failed: ${it.message}")
+            }.getOrDefault(false)
+
+            if (!placedViaTelecom) {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(cleanNumber)}")).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    context.startActivity(intent)
+                }.onFailure {
+                    Log.e(TAG, "placeCall failed: ${it.message}")
+                    notifyStatus("Call failed: grant Phone permission")
+                }
             }
         }
     }

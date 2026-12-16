@@ -147,6 +147,21 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendScreenTouch(action: String, x1: Double, y1: Double, x2: Double? = nil, y2: Double? = nil) {
+        let env = WireEnvelope(type: .screenTouch, payload: ScreenTouchPayload(action: action, x1: x1, y1: y1, x2: x2, y2: y2))
+        send(env)
+    }
+
+    public func sendScreenNav(action: String) {
+        let env = WireEnvelope(type: .screenNav, payload: ScreenNavPayload(action: action))
+        send(env)
+    }
+
+    public func sendScreenMirrorControl(enabled: Bool) {
+        let env = WireEnvelope(type: .screenMirrorControl, payload: AudioControlPayload(enabled: enabled))
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard let conn = self.activeConnection, self.isAuthenticated else { return }

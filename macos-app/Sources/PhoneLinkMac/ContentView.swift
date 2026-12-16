@@ -4,6 +4,7 @@ import PhoneLinkCore
 
 enum DashboardTab: String, CaseIterable, Identifiable {
     case notifications = "Notifications"
+    case screen = "Phone Screen"
     case messages = "Messages"
     case dialer = "Dialer & Calls"
     case contacts = "Contacts"
@@ -16,6 +17,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .notifications: return "bell.badge.fill"
+        case .screen: return "iphone.and.arrow.forward"
         case .messages: return "message.fill"
         case .dialer: return "phone.fill"
         case .contacts: return "person.crop.circle.fill"
@@ -62,7 +64,7 @@ struct GlassCard<Content: View>: View {
 
 struct ContentView: View {
     @ObservedObject var store: PhoneLinkStore
-    @ObservedObject var uiState = DashboardUIState()
+    @ObservedObject var uiState: DashboardUIState
 
     var body: some View {
         ZStack {
@@ -92,6 +94,8 @@ struct ContentView: View {
                             switch uiState.selectedTab {
                             case .notifications:
                                 notificationsView
+                            case .screen:
+                                phoneScreenView
                             case .messages:
                                 smsInboxView
                             case .dialer:
@@ -288,6 +292,72 @@ struct ContentView: View {
             ),
             in: RoundedRectangle(cornerRadius: 14)
         )
+    }
+
+    // MARK: - Phone Screen Mirroring
+    private var phoneScreenView: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text("Android Screen Mirroring & Control")
+                    .font(.title3.bold())
+                Spacer()
+                if store.isScreenMirrorActive {
+                    Button("Stop Mirror") { store.stopScreenMirror() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                }
+            }
+            .padding([.top, .horizontal])
+
+            if let img = store.latestScreenImage {
+                GeometryReader { geo in
+                    let aspect = img.size.width / max(img.size.height, 1)
+                    let maxH = geo.size.height - 16
+                    let targetW = min(geo.size.width - 24, maxH * aspect)
+                    let targetH = targetW / max(aspect, 0.1)
+
+                    Image(nsImage: img)
+                        .resizable()
+                        .frame(width: targetW, height: targetH)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(.white.opacity(0.35), lineWidth: 3)
+                        )
+                        .shadow(color: .black.opacity(0.45), radius: 16)
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onEnded { value in
+                                    let x1 = max(0, min(1, value.startLocation.x / targetW))
+                                    let y1 = max(0, min(1, value.startLocation.y / targetH))
+                                    let x2 = max(0, min(1, value.location.x / targetW))
+                                    let y2 = max(0, min(1, value.location.y / targetH))
+                                    let dist = hypot(value.translation.width, value.translation.height)
+                                    if dist < 10 {
+                                        store.sendScreenTap(xNorm: x1, yNorm: y1)
+                                    } else {
+                                        store.sendScreenSwipe(x1: x1, y1: y1, x2: x2, y2: y2)
+                                    }
+                                }
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                HStack(spacing: 24) {
+                    Button { store.sendScreenNav("back") } label: { Label("Back", systemImage: "chevron.left") }
+                    Button { store.sendScreenNav("home") } label: { Label("Home", systemImage: "circle") }
+                    Button { store.sendScreenNav("recents") } label: { Label("Recents", systemImage: "square.on.square") }
+                }
+                .buttonStyle(.bordered)
+                .padding(.bottom, 12)
+            } else {
+                ContentUnavailableView(
+                    "Phone Screen Not Streaming",
+                    systemImage: "iphone.and.arrow.forward",
+                    description: Text("On your Android phone, tap \"Start Screen Share (Cast to Mac)\" to mirror your phone screen here.\nEnable \"Phone Link Remote Control\" in Android Accessibility Settings to click and swipe from your Mac.")
+                )
+            }
+        }
     }
 
     // MARK: - Notifications

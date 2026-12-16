@@ -4,11 +4,12 @@ import PhoneLinkCore
 @main
 struct PhoneLinkMacApp: App {
     @StateObject private var store = PhoneLinkStore()
+    @StateObject private var uiState = DashboardUIState()
 
     var body: some Scene {
         WindowGroup("Phone Link for Mac") {
-            ContentView(store: store)
-                .frame(minWidth: 900, minHeight: 620)
+            ContentView(store: store, uiState: uiState)
+                .frame(minWidth: 920, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
 

@@ -26,11 +26,14 @@ public final class CallAudioBridge: @unchecked Sendable {
     public init() {}
 
     public func start() {
-        queue.async { [weak self] in
-            guard let self, !self.isRunning else { return }
-            self.isRunning = true
-            self.startListener()
-            self.startAudioEngine()
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { [weak self] in
+                guard let self, !self.isRunning else { return }
+                self.isRunning = true
+                self.startListener()
+                self.startAudioEngine()
+            }
         }
     }
 
