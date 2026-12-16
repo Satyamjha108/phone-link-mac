@@ -2,6 +2,16 @@
 
 All notable changes to **Phone Link for Mac** are documented in this file.
 
+## [3.0.0] - 2026-12-16
+### Added
+- **Heavy Fluid Liquid Glass UI**: Layered ambient glow orbs, `.ultraThinMaterial` glass surfaces, top Command Bar (OTP Quick-Copy, 25m Focus Timer, Find Phone), and a new **Overview** Hub tab.
+- **Auto-OTP Copier**: Automatically extracts 4–8 digit OTP codes from incoming SMS/notifications and copies them to your Mac clipboard (`OtpExtractor.kt`).
+- **Study / Focus Sync**: Start a 25m/50m Focus session on Mac to toggle Android Do Not Disturb (`INTERRUPTION_FILTER_PRIORITY`).
+- **Battery Charger Alerts**: Mac notifications when your phone reaches 100% (unplug reminder) or drops to <=15%.
+- **Wireless Document Scanner / Camera Snap**: Snap a photo/document from your phone camera directly to Mac (`FileProvider` + `TakePicture`).
+### Fixed
+- **Find My Phone**: Replaced `Ringtone` with `MediaPlayer` (`USAGE_ALARM`) + temporary max `STREAM_ALARM` volume + `Vibrator` waveform + emergency **Stop Ringing** button so it rings loudly even on silent.
+
 ## [2.2.0] - 2026-12-16
 ### Added
 - **Phone File Explorer**: Browse Android internal storage (`Downloads`, `DCIM`, `Documents`, etc.) directly from Mac (`File Explorer` tab), download any file to `~/Downloads/PhoneLink/`, and upload files from Mac (`FileExplorerRepo.kt`, `MANAGE_EXTERNAL_STORAGE`).

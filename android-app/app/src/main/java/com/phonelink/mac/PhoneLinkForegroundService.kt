@@ -107,6 +107,9 @@ class PhoneLinkForegroundService : Service() {
                 isOutgoing = false
             )
             PhoneLinkClient.sendJsonLine(Protocol.smsReceived(record))
+            OtpExtractor.extract(body)?.let { otp ->
+                PhoneLinkClient.sendJsonLine(Protocol.otpDetected(otp, contact ?: sender, body))
+            }
         }
     }
 

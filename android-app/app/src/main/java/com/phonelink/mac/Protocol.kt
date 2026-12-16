@@ -130,5 +130,14 @@ object Protocol {
         return envelope("files_list", payload)
     }
 
+    fun otpDetected(code: String, sender: String, preview: String): String {
+        return envelope("otp_detected", JSONObject().apply {
+            put("code", code)
+            put("sender", sender)
+            put("preview", preview.take(120))
+            put("received_ms", System.currentTimeMillis())
+        })
+    }
+
     fun ping(): String = envelope("ping", JSONObject())
 }

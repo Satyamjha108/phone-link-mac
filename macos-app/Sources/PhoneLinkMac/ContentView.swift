@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import PhoneLinkCore
 
 enum DashboardTab: String, CaseIterable, Identifiable {
+    case home = "Overview"
     case notifications = "Notifications"
     case screen = "Phone Screen"
     case messages = "Messages"
@@ -17,6 +18,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .home: return "square.grid.2x2.fill"
         case .notifications: return "bell.badge.fill"
         case .screen: return "iphone.and.arrow.forward"
         case .messages: return "message.fill"
@@ -31,7 +33,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
 }
 
 final class DashboardUIState: ObservableObject {
-    @Published var selectedTab: DashboardTab = .notifications
+    @Published var selectedTab: DashboardTab = .home
     @Published var searchText: String = ""
     @Published var contactSearch: String = ""
     @Published var dialNumber: String = ""
@@ -43,24 +45,29 @@ final class DashboardUIState: ObservableObject {
 }
 
 struct GlassCard<Content: View>: View {
+    var cornerRadius: CGFloat = 18
     let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    init(cornerRadius: CGFloat = 18, @ViewBuilder content: () -> Content) {
+        self.cornerRadius = cornerRadius
+        self.content = content()
+    }
 
     var body: some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.35), .white.opacity(0.08)],
+                            colors: [.white.opacity(0.42), .cyan.opacity(0.18), .white.opacity(0.06)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 1
                     )
             )
-            .shadow(color: .black.opacity(0.14), radius: 10, x: 0, y: 4)
+            .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
     }
 }
 
@@ -70,30 +77,56 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // Ambient glassmorphic gradient backdrop
+            // Deep Fluid Liquid Glass backdrop with ambient glow orbs
             LinearGradient(
                 colors: [
-                    Color(red: 0.08, green: 0.11, blue: 0.22),
-                    Color(red: 0.13, green: 0.09, blue: 0.24),
-                    Color(red: 0.06, green: 0.14, blue: 0.20)
+                    Color(red: 0.05, green: 0.07, blue: 0.16),
+                    Color(red: 0.10, green: 0.07, blue: 0.22),
+                    Color(red: 0.04, green: 0.11, blue: 0.18)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .ignoresSafeArea()
 
+            Circle()
+                .fill(Color.cyan.opacity(0.22))
+                .frame(width: 420, height: 420)
+                .blur(radius: 110)
+                .offset(x: -260, y: -180)
+
+            Circle()
+                .fill(Color.indigo.opacity(0.26))
+                .frame(width: 460, height: 460)
+                .blur(radius: 120)
+                .offset(x: 280, y: 200)
+
+            Circle()
+                .fill(Color.mint.opacity(0.14))
+                .frame(width: 340, height: 340)
+                .blur(radius: 100)
+                .offset(x: 180, y: -220)
+
             HStack(spacing: 14) {
                 sidebar
-                    .frame(width: 230)
+                    .frame(width: 236)
 
                 VStack(spacing: 12) {
+                    topCommandBar
+
+                    if let alert = store.batteryAlertMessage {
+                        batteryAlertBanner(alert)
+                    }
+
                     if let call = store.activeCall {
                         activeCallBanner(call)
                     }
 
-                    GlassCard {
+                    GlassCard(cornerRadius: 20) {
                         Group {
                             switch uiState.selectedTab {
+                            case .home:
+                                homeOverviewView
                             case .notifications:
                                 notificationsView
                             case .screen:
@@ -115,6 +148,7 @@ struct ContentView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: uiState.selectedTab)
                     }
                 }
             }
@@ -126,16 +160,87 @@ struct ContentView: View {
         }
     }
 
+    private var topCommandBar: some View {
+        GlassCard(cornerRadius: 14) {
+            HStack(spacing: 10) {
+                Label(uiState.selectedTab.rawValue, systemImage: uiState.selectedTab.icon)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+
+                Spacer()
+
+                if let latestOtp = store.otpHistory.first {
+                    Button {
+                        store.copyOtpToClipboard(latestOtp.code)
+                    } label: {
+                        Label("OTP: \(latestOtp.code)", systemImage: "key.fill")
+                            .font(.caption.bold())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.mint)
+                    .foregroundStyle(.black)
+                    .help("Click to copy latest OTP from \(latestOtp.sender)")
+                }
+
+                Button {
+                    if store.isFocusActive {
+                        store.stopFocusSession()
+                    } else {
+                        store.startFocusSession(minutes: 25)
+                    }
+                } label: {
+                    if store.isFocusActive {
+                        let m = store.focusRemainingSeconds / 60
+                        let s = store.focusRemainingSeconds % 60
+                        Label(String(format: "Focus %02d:%02d", m, s), systemImage: "moon.fill")
+                            .font(.caption.bold())
+                    } else {
+                        Label("25m Focus", systemImage: "moon.stars")
+                            .font(.caption.bold())
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.isFocusActive ? .purple : .white.opacity(0.14))
+
+                Button {
+                    store.toggleRingPhone()
+                } label: {
+                    Label(store.isRingingPhone ? "Stop Ring" : "Find Phone", systemImage: "iphone.radiowaves.left.and.right")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(store.isRingingPhone ? .red : .orange.opacity(0.85))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private func batteryAlertBanner(_ text: String) -> some View {
+        HStack {
+            Image(systemName: "battery.100.bolt")
+                .foregroundStyle(.yellow)
+            Text(text)
+                .font(.subheadline.bold())
+            Spacer()
+            Button("Dismiss") { store.batteryAlertMessage = nil }
+                .buttonStyle(.bordered)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.orange.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.5)))
+    }
+
     private var sidebar: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 14) {
-                // Device Status Card
+        GlassCard(cornerRadius: 20) {
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Circle()
                             .fill(statusColor)
                             .frame(width: 10, height: 10)
-                            .shadow(color: statusColor.opacity(0.8), radius: 4)
+                            .shadow(color: statusColor.opacity(0.9), radius: 5)
                         Text(statusTitle)
                             .font(.headline)
                             .lineLimit(1)
@@ -171,38 +276,39 @@ struct ContentView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
 
-                // Navigation Tabs
-                VStack(spacing: 4) {
-                    ForEach(DashboardTab.allCases) { tab in
-                        Button {
-                            uiState.selectedTab = tab
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: tab.icon)
-                                    .frame(width: 20)
-                                Text(tab.rawValue)
-                                    .font(.subheadline.weight(uiState.selectedTab == tab ? .semibold : .regular))
-                                Spacer()
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(DashboardTab.allCases) { tab in
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                    uiState.selectedTab = tab
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: tab.icon)
+                                        .frame(width: 20)
+                                        .foregroundStyle(uiState.selectedTab == tab ? .cyan : .secondary)
+                                    Text(tab.rawValue)
+                                        .font(.subheadline.weight(uiState.selectedTab == tab ? .semibold : .regular))
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    uiState.selectedTab == tab
+                                        ? AnyShapeStyle(LinearGradient(colors: [.cyan.opacity(0.32), .indigo.opacity(0.35)], startPoint: .leading, endPoint: .trailing))
+                                        : AnyShapeStyle(Color.clear),
+                                    in: RoundedRectangle(cornerRadius: 10)
+                                )
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(
-                                uiState.selectedTab == tab
-                                    ? AnyShapeStyle(LinearGradient(colors: [.cyan.opacity(0.35), .indigo.opacity(0.35)], startPoint: .leading, endPoint: .trailing))
-                                    : AnyShapeStyle(Color.clear),
-                                in: RoundedRectangle(cornerRadius: 10)
-                            )
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
 
-                Spacer()
-
-                // Quick Privacy Toggle + Admin Profile
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Toggle(isOn: $store.privacyHidePreviews) {
                         Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash.fill" : "eye.fill")
                             .font(.caption)
@@ -228,7 +334,7 @@ struct ContentView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.cyan)
                             }
-                            Text("Admin • Phone Link v2.2")
+                            Text("Admin • Phone Link v3.0")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -308,6 +414,191 @@ struct ContentView: View {
             ),
             in: RoundedRectangle(cornerRadius: 14)
         )
+    }
+
+    // MARK: - Home Overview Hub
+    private var homeOverviewView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // Hero Stats Row
+                HStack(spacing: 14) {
+                    statCard(
+                        title: "Notifications",
+                        value: "\(store.notifications.count)",
+                        icon: "bell.badge.fill",
+                        tint: .cyan
+                    ) { uiState.selectedTab = .notifications }
+
+                    statCard(
+                        title: "SMS Threads",
+                        value: "\(store.smsThreads.count)",
+                        icon: "message.fill",
+                        tint: .indigo
+                    ) { uiState.selectedTab = .messages }
+
+                    statCard(
+                        title: "Contacts",
+                        value: "\(store.contacts.count)",
+                        icon: "person.2.fill",
+                        tint: .mint
+                    ) { uiState.selectedTab = .contacts }
+
+                    statCard(
+                        title: "Captured OTPs",
+                        value: "\(store.otpHistory.count)",
+                        icon: "key.fill",
+                        tint: .orange
+                    ) { uiState.selectedTab = .filesAndTools }
+                }
+
+                // Quick Actions Bar
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Quick Actions")
+                        .font(.headline)
+                    HStack(spacing: 12) {
+                        Button { uiState.selectedTab = .screen } label: {
+                            Label("Cast Phone Screen", systemImage: "iphone.and.arrow.forward")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.indigo)
+
+                        Button { store.requestPhoneCameraSnap() } label: {
+                            Label("Scan Doc / Camera", systemImage: "camera.viewfinder")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.cyan)
+
+                        Button { uiState.selectedTab = .explorer } label: {
+                            Label("Browse Phone Files", systemImage: "externaldrive.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.teal)
+
+                        Button { store.toggleRingPhone() } label: {
+                            Label(store.isRingingPhone ? "Stop Ringing" : "Ring Phone", systemImage: "bell.and.waves.left.and.right.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.isRingingPhone ? .red : .orange)
+                    }
+                }
+                .padding()
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+
+                // Auto-OTP & Focus Status
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("Auto-OTP Copier", systemImage: "key.viewfinder")
+                                .font(.headline)
+                            Spacer()
+                            Toggle("", isOn: $store.autoCopyOtp)
+                                .toggleStyle(.switch)
+                        }
+                        if let otp = store.otpHistory.first {
+                            HStack {
+                                Text(otp.code)
+                                    .font(.system(.title2, design: .monospaced).bold())
+                                    .foregroundStyle(.mint)
+                                Spacer()
+                                Button("Copy") { store.copyOtpToClipboard(otp.code) }
+                                    .buttonStyle(.bordered)
+                            }
+                            Text("From \(otp.sender)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Incoming SMS / notification OTPs are automatically copied to your Mac clipboard.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Study / Deep-Work Focus Sync", systemImage: "moon.stars.fill")
+                            .font(.headline)
+                        Text(store.isFocusActive ? "Phone DND is ON during your Mac focus session." : "Start a focus session to silence your Android phone automatically.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("25m") { store.startFocusSession(minutes: 25) }
+                            Button("50m") { store.startFocusSession(minutes: 50) }
+                            if store.isFocusActive {
+                                Button("Stop") { store.stopFocusSession() }
+                                    .tint(.red)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                // Recent Activity Preview
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Recent Notifications")
+                        .font(.headline)
+                    if store.notifications.isEmpty {
+                        Text("No notifications yet — once paired, live alerts from your Android phone appear here.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.notifications.prefix(4)) { item in
+                            HStack {
+                                Image(systemName: iconForCategory(item.category))
+                                    .foregroundStyle(.cyan)
+                                Text(item.appName).font(.caption.bold()).foregroundStyle(.cyan)
+                                Text(item.title).font(.subheadline.bold()).lineLimit(1)
+                                Text(store.privacyHidePreviews ? "••••••" : item.text)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(item.receivedAt, style: .time)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(8)
+                            .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                .padding()
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            }
+            .padding()
+        }
+    }
+
+    private func statCard(title: String, value: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: icon)
+                        .foregroundStyle(tint)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text(value)
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Phone Screen Mirroring
@@ -607,7 +898,6 @@ struct ContentView: View {
     // MARK: - Dialer & Calls
     private var dialerAndCallsView: some View {
         HStack(spacing: 0) {
-            // Left: Keypad Dialer
             VStack(spacing: 16) {
                 Text("Phone Dialer")
                     .font(.title3.bold())
@@ -671,7 +961,6 @@ struct ContentView: View {
 
             Divider().opacity(0.3)
 
-            // Right: Call Log
             VStack(alignment: .leading, spacing: 0) {
                 Text("Recent Calls")
                     .font(.headline)
@@ -828,22 +1117,11 @@ struct ContentView: View {
                     if let parent = store.explorerParentPath {
                         store.browsePhoneFiles(path: parent)
                     }
-                } label: {
-                    Label("Up", systemImage: "arrow.up")
-                }
+                } label: { Label("Up", systemImage: "arrow.up") }
                 .disabled(store.explorerParentPath == nil)
 
-                Button {
-                    store.browsePhoneFiles(path: "")
-                } label: {
-                    Label("Home", systemImage: "house.fill")
-                }
-
-                Button {
-                    store.browsePhoneFiles(path: store.explorerPath)
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
+                Button { store.browsePhoneFiles(path: "") } label: { Label("Home", systemImage: "house.fill") }
+                Button { store.browsePhoneFiles(path: store.explorerPath) } label: { Label("Refresh", systemImage: "arrow.clockwise") }
 
                 Button {
                     let panel = NSOpenPanel()
@@ -853,16 +1131,13 @@ struct ContentView: View {
                             store.sendFileToPhone(url: url)
                         }
                     }
-                } label: {
-                    Label("Upload", systemImage: "square.and.arrow.up")
-                }
+                } label: { Label("Upload", systemImage: "square.and.arrow.up") }
                 .buttonStyle(.borderedProminent)
             }
             .padding()
 
             HStack {
-                Image(systemName: "folder.fill")
-                    .foregroundStyle(.cyan)
+                Image(systemName: "folder.fill").foregroundStyle(.cyan)
                 Text(store.explorerPath.isEmpty ? "/storage/emulated/0" : store.explorerPath)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -905,14 +1180,10 @@ struct ContentView: View {
                         Spacer()
 
                         if entry.isDir {
-                            Button("Open") {
-                                store.browsePhoneFiles(path: entry.path)
-                            }
-                            .buttonStyle(.bordered)
+                            Button("Open") { store.browsePhoneFiles(path: entry.path) }
+                                .buttonStyle(.bordered)
                         } else {
-                            Button {
-                                store.downloadPhoneFile(entry)
-                            } label: {
+                            Button { store.downloadPhoneFile(entry) } label: {
                                 Label("Download", systemImage: "arrow.down.circle.fill")
                             }
                             .buttonStyle(.borderedProminent)
@@ -939,17 +1210,16 @@ struct ContentView: View {
     private var filesAndToolsView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Seamless File Sharing & Remote Tools")
+                Text("Seamless File Sharing, Auto-OTP & Remote Tools")
                     .font(.title3.bold())
 
-                // Drop zone + File Picker
-                HStack(spacing: 16) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "arrow.up.doc.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.cyan)
-                        Text("Drop any file or photo here to send to your Android phone")
-                            .font(.subheadline)
+                VStack(spacing: 8) {
+                    Image(systemName: "arrow.up.doc.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(.cyan)
+                    Text("Drop any file or photo here to send to your Android phone")
+                        .font(.subheadline)
+                    HStack(spacing: 12) {
                         Button("Choose File to Send...") {
                             let panel = NSOpenPanel()
                             panel.allowsMultipleSelection = true
@@ -960,24 +1230,28 @@ struct ContentView: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(24)
-                    .background(uiState.isDropTargeted ? Color.cyan.opacity(0.2) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6])).foregroundStyle(.cyan.opacity(0.6)))
-                    .onDrop(of: [.fileURL], isTargeted: $uiState.isDropTargeted) { providers in
-                        for p in providers {
-                            p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
-                                    Task { @MainActor in store.sendFileToPhone(url: url) }
-                                }
-                            }
+
+                        Button { store.requestPhoneCameraSnap() } label: {
+                            Label("Snap Document from Phone Camera", systemImage: "camera.viewfinder")
                         }
-                        return true
+                        .buttonStyle(.bordered)
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(24)
+                .background(uiState.isDropTargeted ? Color.cyan.opacity(0.2) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6])).foregroundStyle(.cyan.opacity(0.6)))
+                .onDrop(of: [.fileURL], isTargeted: $uiState.isDropTargeted) { providers in
+                    for p in providers {
+                        p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                            if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                                Task { @MainActor in store.sendFileToPhone(url: url) }
+                            }
+                        }
+                    }
+                    return true
+                }
 
-                // Quick Tools Grid: Clipboard, Find Phone, Media Remote
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Shared Clipboard", systemImage: "doc.on.clipboard.fill").font(.headline)
@@ -1020,6 +1294,23 @@ struct ContentView: View {
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                }
+
+                if !store.otpHistory.isEmpty {
+                    Text("Captured OTPs")
+                        .font(.headline)
+                    ForEach(store.otpHistory.prefix(5)) { otp in
+                        HStack {
+                            Image(systemName: "key.fill").foregroundStyle(.mint)
+                            Text(otp.code).font(.monospaced(.headline)()).foregroundStyle(.mint)
+                            Text("from \(otp.sender)").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Copy") { store.copyOtpToClipboard(otp.code) }
+                                .buttonStyle(.bordered)
+                        }
+                        .padding(8)
+                        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
 
                 Text("Recent File Transfers (~/Downloads/PhoneLink/)")
@@ -1077,8 +1368,8 @@ struct ContentView: View {
                     Text(store.localIP).font(.monospaced(.body)()).textSelection(.enabled)
                 }
                 GridRow {
-                    Text("Control / Audio / File Ports:").foregroundStyle(.secondary)
-                    Text("\(store.listeningPort) / 48722 / 48723").font(.monospaced(.body)())
+                    Text("Control / Audio / File / Screen Ports:").foregroundStyle(.secondary)
+                    Text("\(store.listeningPort) / 48722 / 48723 / 48724").font(.monospaced(.body)())
                 }
                 GridRow {
                     Text("Pairing PIN:").foregroundStyle(.secondary)
@@ -1091,7 +1382,7 @@ struct ContentView: View {
                 Button("New PIN") { store.regeneratePin() }
             }
 
-            Text("Made by Satyam Kumar")
+            Text("Admin: Satyam Kumar • Phone Link for Mac v3.0")
                 .font(.footnote.bold())
                 .foregroundStyle(.cyan)
                 .padding(.top, 8)

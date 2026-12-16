@@ -1,18 +1,22 @@
 package com.phonelink.mac
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.Ringtone
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.util.Log
@@ -42,9 +46,16 @@ object PhoneLinkClient {
     private var writer: BufferedWriter? = null
     var currentHost: String = ""
         private set
-    private var activeRingtone: Ringtone? = null
+
+    private var activePlayer: MediaPlayer? = null
+    private var activeVibrator: Vibrator? = null
+    private var savedAlarmVolume: Int? = null
+    @Volatile var isRinging: Boolean = false
+        private set
 
     var onStatusChanged: ((String) -> Unit)? = null
+    var onRingStateChanged: ((Boolean) -> Unit)? = null
+    var onCameraSnapRequested: (() -> Unit)? = null
     var onDismissNotificationRequested: ((String) -> Unit)? = null
 
     fun isConnected(): Boolean = connected.get()
@@ -104,7 +115,6 @@ object PhoneLinkClient {
         connected.set(false)
         CallAudioStreamer.stop()
         FileTransferClient.stopReceiver()
-        stopRingtone()
         closeSocket()
         notifyStatus("Disconnected")
     }
@@ -217,7 +227,17 @@ object PhoneLinkClient {
             }
             "ring_phone" -> {
                 val active = payload.optBoolean("active", false)
-                if (active) startRingtone(context) else stopRingtone()
+                if (active) startRingtone(context) else stopRingtone(context)
+            }
+            "focus_sync" -> {
+                val enabled = payload.optBoolean("enabled", false)
+                handleFocusSync(context, enabled)
+            }
+            "request_camera_snap" -> {
+                mainHandler.post {
+                    onCameraSnapRequested?.invoke()
+                    notifyStatus("Camera snap requested from Mac")
+                }
             }
             "media_control" -> {
                 handleMediaControl(context, payload.optString("action"))
@@ -279,7 +299,6 @@ object PhoneLinkClient {
             if (cleanNumber.isEmpty()) return@post
             val uri = Uri.fromParts("tel", cleanNumber, null)
 
-            // Preferred on Android 6+: TelecomManager.placeCall works even when app is in background
             val placedViaTelecom = runCatching {
                 val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
                 if (telecom != null) {
@@ -324,31 +343,96 @@ object PhoneLinkClient {
         }
     }
 
-    private fun startRingtone(context: Context) {
+    fun startRingtone(context: Context) {
+        val appContext = context.applicationContext
         mainHandler.post {
             runCatching {
-                stopRingtone()
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                val r = RingtoneManager.getRingtone(context, uri)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    r.audioAttributes = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
+                stopRingtoneInternal(appContext)
+
+                val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                savedAlarmVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
+                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                am.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0)
+
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+                val mp = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    setDataSource(appContext, uri)
+                    isLooping = true
+                    prepare()
+                    start()
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    r.isLooping = true
+                activePlayer = mp
+
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 }
-                r.play()
-                activeRingtone = r
+                activeVibrator = vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300), 0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator?.vibrate(longArrayOf(0, 600, 300), 0)
+                }
+
+                isRinging = true
+                onRingStateChanged?.invoke(true)
+                notifyStatus("Find My Phone: Ringing loudly!")
+            }.onFailure {
+                notifyStatus("Ring failed: ${it.message}")
             }
         }
     }
 
-    private fun stopRingtone() {
+    fun stopRingtone(context: Context) {
+        val appContext = context.applicationContext
         mainHandler.post {
-            runCatching { activeRingtone?.stop() }
-            activeRingtone = null
+            stopRingtoneInternal(appContext)
+            notifyStatus("Find My Phone stopped")
+        }
+    }
+
+    private fun stopRingtoneInternal(context: Context) {
+        runCatching { activePlayer?.stop(); activePlayer?.release() }
+        activePlayer = null
+        runCatching { activeVibrator?.cancel() }
+        activeVibrator = null
+        savedAlarmVolume?.let { prev ->
+            runCatching {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.setStreamVolume(AudioManager.STREAM_ALARM, prev, 0)
+            }
+        }
+        savedAlarmVolume = null
+        isRinging = false
+        onRingStateChanged?.invoke(false)
+    }
+
+    private fun handleFocusSync(context: Context, enabled: Boolean) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!nm.isNotificationPolicyAccessGranted) {
+                notifyStatus("Focus Sync: Grant DND Access in setup")
+                return
+            }
+            if (enabled) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                notifyStatus("Focus Mode ON (Phone DND enabled)")
+            } else {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                notifyStatus("Focus Mode OFF")
+            }
         }
     }
 

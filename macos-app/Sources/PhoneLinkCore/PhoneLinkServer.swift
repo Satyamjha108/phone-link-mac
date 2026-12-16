@@ -172,6 +172,16 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendFocusSync(enabled: Bool, minutes: Int = 25) {
+        let env = WireEnvelope(type: .focusSync, payload: FocusSyncPayload(enabled: enabled, minutes: minutes))
+        send(env)
+    }
+
+    public func requestCameraSnap() {
+        let env = WireEnvelope(type: .requestCameraSnap, payload: EmptyPayload())
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard let conn = self.activeConnection, self.isAuthenticated else { return }

@@ -56,12 +56,20 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var explorerPath: String = ""
     @Published public var explorerParentPath: String?
     @Published public var explorerEntries: [PhoneFileEntry] = []
+    @Published public var autoCopyOtp: Bool = true
+    @Published public var otpHistory: [OtpDetectedPayload] = []
+    @Published public var isFocusActive: Bool = false
+    @Published public var focusRemainingSeconds: Int = 0
+    @Published public var batteryAlertMessage: String?
 
     private let server = PhoneLinkServer()
     private let audioBridge = CallAudioBridge()
     private let fileServer = FileTransferServer()
     private let screenMirrorServer = ScreenMirrorServer()
     private let hasBundleIdentifier = Bundle.main.bundleIdentifier != nil
+    private var focusTimer: Timer?
+    private var notifiedFullCharge = false
+    private var notifiedLowBattery = false
 
     public var qrPayload: String {
         "phonelink://pair?host=\(localIP)&port=\(listeningPort)&pin=\(pairingPin)"
@@ -194,6 +202,40 @@ public final class PhoneLinkStore: ObservableObject {
         server.requestDownloadFile(path: entry.path)
     }
 
+    public func copyOtpToClipboard(_ code: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+    }
+
+    public func requestPhoneCameraSnap() {
+        server.requestCameraSnap()
+    }
+
+    public func startFocusSession(minutes: Int = 25) {
+        focusTimer?.invalidate()
+        isFocusActive = true
+        focusRemainingSeconds = minutes * 60
+        server.sendFocusSync(enabled: true, minutes: minutes)
+        focusTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.focusRemainingSeconds > 1 {
+                    self.focusRemainingSeconds -= 1
+                } else {
+                    self.stopFocusSession()
+                }
+            }
+        }
+    }
+
+    public func stopFocusSession() {
+        focusTimer?.invalidate()
+        focusTimer = nil
+        isFocusActive = false
+        focusRemainingSeconds = 0
+        server.sendFocusSync(enabled: false, minutes: 0)
+    }
+
     public func placeCall(to phoneNumber: String) {
         let trimmed = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -270,6 +312,7 @@ public final class PhoneLinkStore: ObservableObject {
             isCharging = status.isCharging
             connectionState = .connected(deviceName: status.deviceName)
             refreshBluetoothStatus()
+            checkBatteryAlerts(level: status.batteryLevel, charging: status.isCharging)
 
         case .notification(let ts, let payload):
             let item = PhoneNotification(payload: payload, timestampMs: ts)
@@ -333,6 +376,18 @@ public final class PhoneLinkStore: ObservableObject {
             explorerParentPath = payload.parentPath
             explorerEntries = payload.entries
 
+        case .otpDetected(_, let otp):
+            otpHistory.insert(otp, at: 0)
+            if otpHistory.count > 20 { otpHistory = Array(otpHistory.prefix(20)) }
+            if autoCopyOtp {
+                copyOtpToClipboard(otp.code)
+                postMacNotification(
+                    id: "otp-\(otp.id)",
+                    title: "OTP \(otp.code) Copied (⌘V)",
+                    body: "From \(otp.sender)"
+                )
+            }
+
         case .callEvent(let ts, let payload):
             let call = PhoneCallEvent(payload: payload, timestampMs: ts)
             switch call.state {
@@ -364,6 +419,29 @@ public final class PhoneLinkStore: ObservableObject {
 
         case .pairRequest, .ping, .unknown:
             break
+        }
+    }
+
+    private func checkBatteryAlerts(level: Int, charging: Bool) {
+        if charging && level >= 100 {
+            if !notifiedFullCharge {
+                notifiedFullCharge = true
+                batteryAlertMessage = "Phone Battery 100% — Unplug Charger"
+                postMacNotification(id: "bat-full", title: "Phone Fully Charged (100%)", body: "Unplug your phone charger to protect battery health.")
+            }
+        } else if level < 95 {
+            notifiedFullCharge = false
+        }
+
+        if !charging && level <= 15 && level > 0 {
+            if !notifiedLowBattery {
+                notifiedLowBattery = true
+                batteryAlertMessage = "Low Phone Battery (\(level)%) — Plug In Charger"
+                postMacNotification(id: "bat-low", title: "Low Phone Battery (\(level)%)", body: "Connect your phone to a charger soon.")
+            }
+        } else if level > 20 || charging {
+            notifiedLowBattery = false
+            if charging { batteryAlertMessage = nil }
         }
     }
 

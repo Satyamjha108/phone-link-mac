@@ -58,6 +58,10 @@ class PhoneNotificationListener : NotificationListenerService() {
                 category = category
             )
         )
+
+        OtpExtractor.extract("$title $text")?.let { otp ->
+            PhoneLinkClient.sendJsonLine(Protocol.otpDetected(otp, "$appName ($title)", text))
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

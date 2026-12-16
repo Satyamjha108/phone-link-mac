@@ -28,6 +28,9 @@ public enum WireMessageType: String, Codable, Sendable {
     case listFiles = "list_files"
     case filesList = "files_list"
     case downloadFile = "download_file"
+    case otpDetected = "otp_detected"
+    case focusSync = "focus_sync"
+    case requestCameraSnap = "request_camera_snap"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -315,6 +318,31 @@ public struct DownloadFilePayload: Codable, Sendable, Equatable {
     public init(path: String) { self.path = path }
 }
 
+public struct OtpDetectedPayload: Codable, Sendable, Equatable, Identifiable {
+    public var id: String { "\(code)-\(receivedMs)" }
+    public let code: String
+    public let sender: String
+    public let preview: String
+    public let receivedMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case code, sender, preview
+        case receivedMs = "received_ms"
+    }
+
+    public init(code: String, sender: String, preview: String, receivedMs: Int64) {
+        self.code = code; self.sender = sender; self.preview = preview; self.receivedMs = receivedMs
+    }
+}
+
+public struct FocusSyncPayload: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let minutes: Int
+    public init(enabled: Bool, minutes: Int = 25) {
+        self.enabled = enabled; self.minutes = minutes
+    }
+}
+
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
     public init(id: String) { self.id = id }
@@ -354,6 +382,7 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case photoFull(timestamp: Int64, payload: PhotoFullPayload)
     case clipboardUpdate(timestamp: Int64, payload: ClipboardPayload)
     case filesList(timestamp: Int64, payload: FilesListPayload)
+    case otpDetected(timestamp: Int64, payload: OtpDetectedPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -410,6 +439,9 @@ public enum WireCodec {
         case .filesList:
             let env = try decoder.decode(WireEnvelope<FilesListPayload>.self, from: lineData)
             return .filesList(timestamp: env.timestamp, payload: env.payload)
+        case .otpDetected:
+            let env = try decoder.decode(WireEnvelope<OtpDetectedPayload>.self, from: lineData)
+            return .otpDetected(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:

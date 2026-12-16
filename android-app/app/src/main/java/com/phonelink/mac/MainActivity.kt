@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -25,16 +26,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
+    private lateinit var stopRingBtn: Button
     private lateinit var hostInput: EditText
     private lateinit var portInput: EditText
     private lateinit var pinInput: EditText
 
     private var nsdManager: NsdManager? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
+    private var pendingCameraUri: Uri? = null
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
@@ -45,6 +50,16 @@ class MainActivity : AppCompatActivity() {
         uris.forEach { uri ->
             FileTransferClient.sendFileToMac(this, host, uri) { msg ->
                 runOnUiThread { statusText.text = "Status: $msg" }
+            }
+        }
+    }
+
+    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = pendingCameraUri
+        val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
+        if (success && uri != null && host.isNotEmpty()) {
+            FileTransferClient.sendFileToMac(this, host, uri) { msg ->
+                runOnUiThread { statusText.text = "Status: Scan sent! $msg" }
             }
         }
     }
@@ -68,7 +83,7 @@ class MainActivity : AppCompatActivity() {
 
         val rootBg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#080D1A"), Color.parseColor("#14102B"), Color.parseColor("#091926"))
+            intArrayOf(Color.parseColor("#060A15"), Color.parseColor("#120D29"), Color.parseColor("#071622"))
         )
 
         val scroll = ScrollView(this).apply {
@@ -85,7 +100,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(28, 24, 28, 24)
-            background = glassCardDrawable("#131D35", "#2D3E63")
+            background = glassCardDrawable("#131D35", "#334770")
         }
         val avatar = TextView(this).apply {
             text = "SK"
@@ -111,13 +126,13 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         }
         val adminSubtitle = TextView(this).apply {
-            text = "Admin: Satyam Kumar  •  v2.2 Pro"
+            text = "Admin: Satyam Kumar  •  v3.0 Pro"
             textSize = 12.5f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 4, 0, 0)
         }
         val privacyTag = TextView(this).apply {
-            text = "Local Wi-Fi Sync • Zero Cloud • Private"
+            text = "Local Wi-Fi Sync • Auto-OTP • Focus Sync"
             textSize = 11.5f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, 2, 0, 0)
@@ -134,6 +149,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(24, 18, 24, 18)
             background = glassCardDrawable("#111A30", "#2A3A5C")
+        }
+
+        stopRingBtn = styledButton("STOP FIND MY PHONE RINGING", "#DC2626") {
+            PhoneLinkClient.stopRingtone(this)
+        }.apply {
+            visibility = if (PhoneLinkClient.isRinging) View.VISIBLE else View.GONE
         }
 
         val prefs = getSharedPreferences("phone_link_ui", Context.MODE_PRIVATE)
@@ -187,7 +208,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(30, 24, 30, 28)
             background = glassCardDrawable("#131D35", "#293856")
         }
-        toolsCard.addView(sectionLabel("CAST & TRANSFER"))
+        toolsCard.addView(sectionLabel("CAST, SCAN & TRANSFER"))
 
         val screenCastBtn = styledButton("Start Screen Share (Cast to Mac)", "#7C3AED") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
@@ -199,6 +220,10 @@ class MainActivity : AppCompatActivity() {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
             }
+        }
+
+        val snapDocBtn = styledButton("Snap Document / Photo -> Mac", "#0284C7") {
+            launchCameraSnap()
         }
 
         val sendFileBtn = styledButton("Send File / Photo to Mac", "#4F46E5") {
@@ -219,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         toolsCard.addView(screenCastBtn)
+        toolsCard.addView(snapDocBtn)
         toolsCard.addView(sendFileBtn)
         toolsCard.addView(sendClipBtn)
 
@@ -230,21 +256,15 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(sectionLabel("PERMISSIONS & SETUP"))
 
         val notifAccessBtn = styledButton("1. Enable Notification Access", "#1E293B") {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }.onFailure {
-                statusText.text = "Status: Open Settings -> Notification Access manually"
-            }
+            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
 
-        val permsBtn = styledButton("2. Grant Calls, SMS, Contacts & Photos", "#1E293B") {
+        val permsBtn = styledButton("2. Grant Calls, SMS, Camera & Photos", "#1E293B") {
             requestNeededPermissions()
         }
 
         val accessBtn = styledButton("3. Enable Remote Touch Control (Accessibility)", "#1E293B") {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
+            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
 
         val allFilesBtn = styledButton("4. Grant All Files Access (File Explorer)", "#1E293B") {
@@ -260,13 +280,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val dndAccessBtn = styledButton("5. Grant DND Access (Focus Mode Sync)", "#1E293B") {
+            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+        }
+
         permsCard.addView(notifAccessBtn)
         permsCard.addView(permsBtn)
         permsCard.addView(accessBtn)
         permsCard.addView(allFilesBtn)
+        permsCard.addView(dndAccessBtn)
 
         val footer = TextView(this).apply {
-            text = "Admin: Satyam Kumar • Phone Link for Mac v2.2"
+            text = "Admin: Satyam Kumar • Phone Link for Mac v3.0"
             textSize = 12.5f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
@@ -276,6 +301,7 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(headerCard)
         rootLayout.addView(spacer(18))
         rootLayout.addView(statusText)
+        rootLayout.addView(stopRingBtn)
         rootLayout.addView(spacer(20))
         rootLayout.addView(inputCard)
         rootLayout.addView(spacer(20))
@@ -289,8 +315,30 @@ class MainActivity : AppCompatActivity() {
         PhoneLinkClient.onStatusChanged = { status ->
             runOnUiThread { statusText.text = "Status: $status" }
         }
+        PhoneLinkClient.onRingStateChanged = { ringing ->
+            runOnUiThread { stopRingBtn.visibility = if (ringing) View.VISIBLE else View.GONE }
+        }
+        PhoneLinkClient.onCameraSnapRequested = {
+            runOnUiThread { launchCameraSnap() }
+        }
 
         startBonjourDiscovery()
+    }
+
+    private fun launchCameraSnap() {
+        val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
+        if (host.isEmpty()) {
+            statusText.text = "Status: Connect to Mac first before snapping a document"
+            return
+        }
+        runCatching {
+            val file = File(cacheDir, "Scan_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        }.onFailure {
+            statusText.text = "Status: Grant Camera permission first (${it.message})"
+        }
     }
 
     private fun sectionLabel(title: String): TextView {
@@ -351,7 +399,8 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.READ_SMS,
             Manifest.permission.SEND_SMS,
             Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.RECORD_AUDIO
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             perms.add(Manifest.permission.ANSWER_PHONE_CALLS)
