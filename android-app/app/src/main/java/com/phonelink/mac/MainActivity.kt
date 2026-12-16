@@ -206,7 +206,7 @@ class MainActivity : AppCompatActivity() {
         toolsCard.addView(accessBtn)
 
         val footer = TextView(this).apply {
-            text = "Made by Satyam Kumar • v2.0"
+            text = "Made by Satyam Kumar • v2.1"
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#38BDF8"))

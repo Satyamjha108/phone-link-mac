@@ -208,7 +208,7 @@ struct ContentView: View {
                     Divider().opacity(0.3)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Phone Link for Mac v2.0")
+                        Text("Phone Link for Mac v2.1")
                             .font(.caption2.bold())
                             .foregroundStyle(.secondary)
                         Text("Made by Satyam Kumar")

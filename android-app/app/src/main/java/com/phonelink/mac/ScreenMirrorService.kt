@@ -21,6 +21,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
@@ -85,8 +86,8 @@ class ScreenMirrorService : Service() {
     private fun startMirroring(resultCode: Int, data: Intent, host: String) {
         running.set(true)
         val dm = resources.displayMetrics
-        val targetW = 540
-        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)) * targetW).toInt().coerceAtLeast(720)
+        val targetW = 480
+        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)) * targetW).toInt().coerceAtLeast(640)
         val density = dm.densityDpi
 
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -97,12 +98,21 @@ class ScreenMirrorService : Service() {
         handlerThread = thread
         val bgHandler = Handler(thread.looper)
 
+        // Required on Android 14+ (API 34+) BEFORE createVirtualDisplay()
+        projection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                PhoneLinkClient.onStatusChanged?.invoke("Screen share stopped")
+                stopSelf()
+            }
+        }, bgHandler)
+
         Thread {
             try {
                 val sock = Socket()
+                sock.tcpNoDelay = true
                 sock.connect(InetSocketAddress(host, MIRROR_PORT), 5000)
                 socket = sock
-                outStream = DataOutputStream(sock.getOutputStream())
+                outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 65536))
 
                 val reader = ImageReader.newInstance(targetW, targetH, PixelFormat.RGBA_8888, 2)
                 imageReader = reader
@@ -111,7 +121,7 @@ class ScreenMirrorService : Service() {
                     val image = runCatching { ir.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                     try {
                         val now = System.currentTimeMillis()
-                        if (!running.get() || now - lastFrameTimeMs < 66) return@setOnImageAvailableListener
+                        if (!running.get() || now - lastFrameTimeMs < 45) return@setOnImageAvailableListener
                         lastFrameTimeMs = now
 
                         val plane = image.planes[0]
@@ -125,7 +135,7 @@ class ScreenMirrorService : Service() {
                         val cropped = if (rowPadding > 0) Bitmap.createBitmap(bmp, 0, 0, targetW, targetH) else bmp
 
                         val baos = ByteArrayOutputStream()
-                        cropped.compress(Bitmap.CompressFormat.JPEG, 62, baos)
+                        cropped.compress(Bitmap.CompressFormat.JPEG, 65, baos)
                         if (cropped !== bmp) cropped.recycle()
                         bmp.recycle()
 
@@ -135,7 +145,8 @@ class ScreenMirrorService : Service() {
                             write(bytes)
                             flush()
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        PhoneLinkClient.onStatusChanged?.invoke("Screen mirror ended: ${e.message}")
                         stopSelf()
                     } finally {
                         image.close()
@@ -152,7 +163,9 @@ class ScreenMirrorService : Service() {
                     null,
                     bgHandler
                 )
-            } catch (_: Exception) {
+                PhoneLinkClient.onStatusChanged?.invoke("Screen mirroring active -> $host")
+            } catch (e: Exception) {
+                PhoneLinkClient.onStatusChanged?.invoke("Screen mirror failed: ${e.message}")
                 stopSelf()
             }
         }.start()
