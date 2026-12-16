@@ -25,6 +25,9 @@ public enum WireMessageType: String, Codable, Sendable {
     case screenTouch = "screen_touch"
     case screenNav = "screen_nav"
     case screenMirrorControl = "screen_mirror_control"
+    case listFiles = "list_files"
+    case filesList = "files_list"
+    case downloadFile = "download_file"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -274,6 +277,44 @@ public struct ScreenNavPayload: Codable, Sendable, Equatable {
     public init(action: String) { self.action = action }
 }
 
+public struct ListFilesPayload: Codable, Sendable, Equatable {
+    public let path: String
+    public init(path: String = "") { self.path = path }
+}
+
+public struct PhoneFileEntry: Codable, Sendable, Equatable, Identifiable, Hashable {
+    public var id: String { path }
+    public let name: String
+    public let path: String
+    public let isDir: Bool
+    public let size: Int64
+    public let modifiedMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case name, path
+        case isDir = "is_dir"
+        case size
+        case modifiedMs = "modified_ms"
+    }
+}
+
+public struct FilesListPayload: Codable, Sendable, Equatable {
+    public let path: String
+    public let parentPath: String?
+    public let entries: [PhoneFileEntry]
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case parentPath = "parent_path"
+        case entries
+    }
+}
+
+public struct DownloadFilePayload: Codable, Sendable, Equatable {
+    public let path: String
+    public init(path: String) { self.path = path }
+}
+
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
     public init(id: String) { self.id = id }
@@ -312,6 +353,7 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case photosList(timestamp: Int64, payload: PhotosListPayload)
     case photoFull(timestamp: Int64, payload: PhotoFullPayload)
     case clipboardUpdate(timestamp: Int64, payload: ClipboardPayload)
+    case filesList(timestamp: Int64, payload: FilesListPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -365,6 +407,9 @@ public enum WireCodec {
         case .clipboardUpdate:
             let env = try decoder.decode(WireEnvelope<ClipboardPayload>.self, from: lineData)
             return .clipboardUpdate(timestamp: env.timestamp, payload: env.payload)
+        case .filesList:
+            let env = try decoder.decode(WireEnvelope<FilesListPayload>.self, from: lineData)
+            return .filesList(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:

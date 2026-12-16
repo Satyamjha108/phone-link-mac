@@ -9,6 +9,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     case dialer = "Dialer & Calls"
     case contacts = "Contacts"
     case photos = "Photos"
+    case explorer = "File Explorer"
     case filesAndTools = "Files & Tools"
     case pair = "Pair & Privacy"
 
@@ -22,6 +23,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .dialer: return "phone.fill"
         case .contacts: return "person.crop.circle.fill"
         case .photos: return "photo.on.rectangle.angled"
+        case .explorer: return "externaldrive.fill"
         case .filesAndTools: return "folder.fill.badge.gearshape"
         case .pair: return "lock.shield.fill"
         }
@@ -104,6 +106,8 @@ struct ContentView: View {
                                 contactsView
                             case .photos:
                                 photosView
+                            case .explorer:
+                                phoneExplorerView
                             case .filesAndTools:
                                 filesAndToolsView
                             case .pair:
@@ -197,8 +201,8 @@ struct ContentView: View {
 
                 Spacer()
 
-                // Quick Privacy Toggle + Branding
-                VStack(alignment: .leading, spacing: 8) {
+                // Quick Privacy Toggle + Admin Profile
+                VStack(alignment: .leading, spacing: 10) {
                     Toggle(isOn: $store.privacyHidePreviews) {
                         Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash.fill" : "eye.fill")
                             .font(.caption)
@@ -207,15 +211,27 @@ struct ContentView: View {
 
                     Divider().opacity(0.3)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Phone Link for Mac v2.1")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        Text("Made by Satyam Kumar")
+                    HStack(spacing: 10) {
+                        Text("SK")
                             .font(.caption.bold())
-                            .foregroundStyle(
-                                LinearGradient(colors: [.cyan, .mint], startPoint: .leading, endPoint: .trailing)
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: Circle()
                             )
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text("Satyam Kumar")
+                                    .font(.caption.bold())
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.cyan)
+                            }
+                            Text("Admin • Phone Link v2.2")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(.top, 4)
@@ -797,6 +813,124 @@ struct ContentView: View {
                     }
                     .padding()
                 }
+            }
+        }
+    }
+
+    // MARK: - Phone File Explorer
+    private var phoneExplorerView: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text("Phone File Explorer")
+                    .font(.title3.bold())
+                Spacer()
+                Button {
+                    if let parent = store.explorerParentPath {
+                        store.browsePhoneFiles(path: parent)
+                    }
+                } label: {
+                    Label("Up", systemImage: "arrow.up")
+                }
+                .disabled(store.explorerParentPath == nil)
+
+                Button {
+                    store.browsePhoneFiles(path: "")
+                } label: {
+                    Label("Home", systemImage: "house.fill")
+                }
+
+                Button {
+                    store.browsePhoneFiles(path: store.explorerPath)
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+
+                Button {
+                    let panel = NSOpenPanel()
+                    panel.allowsMultipleSelection = true
+                    if panel.runModal() == .OK {
+                        for url in panel.urls {
+                            store.sendFileToPhone(url: url)
+                        }
+                    }
+                } label: {
+                    Label("Upload", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+
+            HStack {
+                Image(systemName: "folder.fill")
+                    .foregroundStyle(.cyan)
+                Text(store.explorerPath.isEmpty ? "/storage/emulated/0" : store.explorerPath)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Text("\(store.explorerEntries.count) items")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+
+            Divider().opacity(0.3)
+
+            if store.explorerEntries.isEmpty {
+                ContentUnavailableView(
+                    "No Files Listed",
+                    systemImage: "externaldrive.badge.exclamationmark",
+                    description: Text("Tap Refresh once connected, and grant \"All Files Access\" on your Android phone to browse every folder.")
+                )
+            } else {
+                List(store.explorerEntries) { entry in
+                    HStack(spacing: 12) {
+                        Image(systemName: entry.isDir ? "folder.fill" : "doc.fill")
+                            .font(.title3)
+                            .foregroundStyle(entry.isDir ? .cyan : .secondary)
+                            .frame(width: 24)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.name)
+                                .font(.subheadline.weight(entry.isDir ? .semibold : .regular))
+                                .lineLimit(1)
+                            if !entry.isDir {
+                                Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        Spacer()
+
+                        if entry.isDir {
+                            Button("Open") {
+                                store.browsePhoneFiles(path: entry.path)
+                            }
+                            .buttonStyle(.bordered)
+                        } else {
+                            Button {
+                                store.downloadPhoneFile(entry)
+                            } label: {
+                                Label("Download", systemImage: "arrow.down.circle.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.cyan)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .listRowBackground(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        if entry.isDir {
+                            store.browsePhoneFiles(path: entry.path)
+                        } else {
+                            store.downloadPhoneFile(entry)
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
             }
         }
     }

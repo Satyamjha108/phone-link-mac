@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -67,7 +68,7 @@ class MainActivity : AppCompatActivity() {
 
         val rootBg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#0B1020"), Color.parseColor("#181330"), Color.parseColor("#0B1B2B"))
+            intArrayOf(Color.parseColor("#080D1A"), Color.parseColor("#14102B"), Color.parseColor("#091926"))
         )
 
         val scroll = ScrollView(this).apply {
@@ -76,36 +77,72 @@ class MainActivity : AppCompatActivity() {
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 72, 48, 48)
+            setPadding(44, 68, 44, 48)
         }
 
+        // Pro Admin Header Card
+        val headerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(28, 24, 28, 24)
+            background = glassCardDrawable("#131D35", "#2D3E63")
+        }
+        val avatar = TextView(this).apply {
+            text = "SK"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            width = 112
+            height = 112
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#06B6D4"), Color.parseColor("#6366F1"))
+            ).apply { cornerRadius = 56f }
+        }
+        val headerInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 0, 0, 0)
+        }
         val title = TextView(this).apply {
             text = "Phone Link for Mac"
-            textSize = 26f
+            textSize = 21f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         }
-        val subtitle = TextView(this).apply {
-            text = "Local Wi-Fi Sync • Zero Cloud • Private"
-            textSize = 13f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, 4, 0, 24)
+        val adminSubtitle = TextView(this).apply {
+            text = "Admin: Satyam Kumar  •  v2.2 Pro"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(0, 4, 0, 0)
         }
+        val privacyTag = TextView(this).apply {
+            text = "Local Wi-Fi Sync • Zero Cloud • Private"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, 2, 0, 0)
+        }
+        headerInfo.addView(title)
+        headerInfo.addView(adminSubtitle)
+        headerInfo.addView(privacyTag)
+        headerCard.addView(avatar)
+        headerCard.addView(headerInfo)
 
         statusText = TextView(this).apply {
             text = "Status: Disconnected"
-            textSize = 14f
+            textSize = 13.5f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(24, 18, 24, 18)
-            background = glassCardDrawable("#1A2642", "#334155")
+            background = glassCardDrawable("#111A30", "#2A3A5C")
         }
 
         val prefs = getSharedPreferences("phone_link_ui", Context.MODE_PRIVATE)
         val inputCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 28, 32, 28)
-            background = glassCardDrawable("#141E36", "#2D3B59")
+            setPadding(30, 24, 30, 28)
+            background = glassCardDrawable("#131D35", "#293856")
         }
+        inputCard.addView(sectionLabel("CONNECTION"))
 
         hostInput = styledInput("Mac IP (e.g. 192.168.1.42)", prefs.getString("host", "") ?: "")
         portInput = styledInput("Port (default 48721)", prefs.getString("port", "48721") ?: "48721")
@@ -147,13 +184,10 @@ class MainActivity : AppCompatActivity() {
 
         val toolsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 28, 32, 28)
-            background = glassCardDrawable("#141E36", "#2D3B59")
+            setPadding(30, 24, 30, 28)
+            background = glassCardDrawable("#131D35", "#293856")
         }
-
-        val sendFileBtn = styledButton("Send File / Photo to Mac", "#6366F1") {
-            runCatching { filePicker.launch(arrayOf("*/*")) }
-        }
+        toolsCard.addView(sectionLabel("CAST & TRANSFER"))
 
         val screenCastBtn = styledButton("Start Screen Share (Cast to Mac)", "#7C3AED") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
@@ -165,6 +199,10 @@ class MainActivity : AppCompatActivity() {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
             }
+        }
+
+        val sendFileBtn = styledButton("Send File / Photo to Mac", "#4F46E5") {
+            runCatching { filePicker.launch(arrayOf("*/*")) }
         }
 
         val sendClipBtn = styledButton("Send Phone Clipboard -> Mac", "#0F766E") {
@@ -180,6 +218,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        toolsCard.addView(screenCastBtn)
+        toolsCard.addView(sendFileBtn)
+        toolsCard.addView(sendClipBtn)
+
+        val permsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(30, 24, 30, 28)
+            background = glassCardDrawable("#131D35", "#293856")
+        }
+        permsCard.addView(sectionLabel("PERMISSIONS & SETUP"))
+
         val notifAccessBtn = styledButton("1. Enable Notification Access", "#1E293B") {
             runCatching {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -188,7 +237,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val permsBtn = styledButton("2. Grant All Permissions (Calls, SMS, Photos)", "#1E293B") {
+        val permsBtn = styledButton("2. Grant Calls, SMS, Contacts & Photos", "#1E293B") {
             requestNeededPermissions()
         }
 
@@ -198,28 +247,41 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        toolsCard.addView(screenCastBtn)
-        toolsCard.addView(sendFileBtn)
-        toolsCard.addView(sendClipBtn)
-        toolsCard.addView(notifAccessBtn)
-        toolsCard.addView(permsBtn)
-        toolsCard.addView(accessBtn)
-
-        val footer = TextView(this).apply {
-            text = "Made by Satyam Kumar • v2.1"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(0, 36, 0, 16)
+        val allFilesBtn = styledButton("4. Grant All Files Access (File Explorer)", "#1E293B") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                }.onFailure {
+                    runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }
+            } else {
+                requestNeededPermissions()
+            }
         }
 
-        rootLayout.addView(title)
-        rootLayout.addView(subtitle)
+        permsCard.addView(notifAccessBtn)
+        permsCard.addView(permsBtn)
+        permsCard.addView(accessBtn)
+        permsCard.addView(allFilesBtn)
+
+        val footer = TextView(this).apply {
+            text = "Admin: Satyam Kumar • Phone Link for Mac v2.2"
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(0, 32, 0, 16)
+        }
+
+        rootLayout.addView(headerCard)
+        rootLayout.addView(spacer(18))
         rootLayout.addView(statusText)
-        rootLayout.addView(spacer(24))
+        rootLayout.addView(spacer(20))
         rootLayout.addView(inputCard)
-        rootLayout.addView(spacer(24))
+        rootLayout.addView(spacer(20))
         rootLayout.addView(toolsCard)
+        rootLayout.addView(spacer(20))
+        rootLayout.addView(permsCard)
         rootLayout.addView(footer)
         scroll.addView(rootLayout)
         setContentView(scroll)
@@ -229,6 +291,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         startBonjourDiscovery()
+    }
+
+    private fun sectionLabel(title: String): TextView {
+        return TextView(this).apply {
+            text = title
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, 0, 0, 12)
+        }
     }
 
     private fun glassCardDrawable(fillHex: String, strokeHex: String): GradientDrawable {
@@ -245,7 +318,7 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
             setText(initial)
-            setPadding(24, 24, 24, 24)
+            setPadding(24, 22, 24, 22)
         }
     }
 

@@ -162,6 +162,16 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func requestFileList(path: String) {
+        let env = WireEnvelope(type: .listFiles, payload: ListFilesPayload(path: path))
+        send(env)
+    }
+
+    public func requestDownloadFile(path: String) {
+        let env = WireEnvelope(type: .downloadFile, payload: DownloadFilePayload(path: path))
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard let conn = self.activeConnection, self.isAuthenticated else { return }

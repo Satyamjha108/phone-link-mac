@@ -243,6 +243,21 @@ object PhoneLinkClient {
                     ScreenMirrorService.activeInstance?.stopSelf()
                 }
             }
+            "list_files" -> {
+                val path = payload.optString("path", "")
+                sendExecutor.execute {
+                    val listing = FileExplorerRepo.listDirectory(path)
+                    sendRaw(Protocol.filesList(listing))
+                }
+            }
+            "download_file" -> {
+                val path = payload.optString("path", "")
+                if (path.isNotEmpty() && currentHost.isNotEmpty()) {
+                    FileTransferClient.sendLocalFileToMac(currentHost, path) { msg ->
+                        notifyStatus(msg)
+                    }
+                }
+            }
             "dismiss_notification" -> {
                 val id = payload.optString("id")
                 if (id.isNotEmpty()) onDismissNotificationRequested?.invoke(id)

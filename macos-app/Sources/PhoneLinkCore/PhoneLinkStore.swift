@@ -53,6 +53,9 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var isMicMuted: Bool = false
     @Published public var latestScreenImage: NSImage?
     @Published public var isScreenMirrorActive: Bool = false
+    @Published public var explorerPath: String = ""
+    @Published public var explorerParentPath: String?
+    @Published public var explorerEntries: [PhoneFileEntry] = []
 
     private let server = PhoneLinkServer()
     private let audioBridge = CallAudioBridge()
@@ -177,6 +180,18 @@ public final class PhoneLinkStore: ObservableObject {
         server.sendScreenMirrorControl(enabled: false)
         isScreenMirrorActive = false
         latestScreenImage = nil
+    }
+
+    public func browsePhoneFiles(path: String = "") {
+        server.requestFileList(path: path)
+    }
+
+    public func downloadPhoneFile(_ entry: PhoneFileEntry) {
+        guard !entry.isDir else {
+            browsePhoneFiles(path: entry.path)
+            return
+        }
+        server.requestDownloadFile(path: entry.path)
     }
 
     public func placeCall(to phoneNumber: String) {
@@ -313,6 +328,11 @@ public final class PhoneLinkStore: ObservableObject {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(payload.text, forType: .string)
 
+        case .filesList(_, let payload):
+            explorerPath = payload.path
+            explorerParentPath = payload.parentPath
+            explorerEntries = payload.entries
+
         case .callEvent(let ts, let payload):
             let call = PhoneCallEvent(payload: payload, timestampMs: ts)
             switch call.state {
@@ -386,6 +406,7 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
             self.refreshSmsInbox()
             self.syncContacts()
             self.syncPhotos()
+            self.browsePhoneFiles(path: "")
         }
     }
 

@@ -126,5 +126,9 @@ object Protocol {
         return envelope("clipboard_update", JSONObject().apply { put("text", text) })
     }
 
+    fun filesList(payload: JSONObject): String {
+        return envelope("files_list", payload)
+    }
+
     fun ping(): String = envelope("ping", JSONObject())
 }

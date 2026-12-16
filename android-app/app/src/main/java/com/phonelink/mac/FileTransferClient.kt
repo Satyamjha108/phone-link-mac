@@ -47,6 +47,31 @@ object FileTransferClient {
         serverSocket = null
     }
 
+    fun sendLocalFileToMac(host: String, localPath: String, onDone: (String) -> Unit) {
+        Thread {
+            try {
+                val file = File(localPath)
+                if (!file.exists() || !file.isFile) throw IllegalStateException("File not found")
+                val header = JSONObject().apply {
+                    put("direction", "push")
+                    put("file_name", file.name)
+                    put("file_size", file.length())
+                }.toString() + "\n"
+
+                Socket().use { sock ->
+                    sock.connect(InetSocketAddress(host, FILE_PORT), 5000)
+                    val out = sock.getOutputStream()
+                    out.write(header.toByteArray(Charsets.UTF_8))
+                    file.inputStream().use { it.copyTo(out) }
+                    out.flush()
+                }
+                onDone("Downloaded ${file.name} to Mac")
+            } catch (e: Exception) {
+                onDone("Download failed: ${e.message}")
+            }
+        }.start()
+    }
+
     fun sendFileToMac(context: Context, host: String, uri: Uri, onDone: (String) -> Unit) {
         Thread {
             try {
