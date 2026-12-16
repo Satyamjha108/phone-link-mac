@@ -1,35 +1,27 @@
 # Phone Link for Mac
 
-Connect your **Android phone** to your **Mac** over local Wi-Fi to mirror all phone notifications, see incoming/missed calls with caller names, check battery/charging status, and send SMS replies—without getting up to check your charging phone.
+**Admin / Author:** Satyam Kumar  
+**Latest Release:** [v2.2.0 (macOS DMG + Android APK)](https://github.com/Satyamjha108/phone-link-mac/releases/tag/v2.2.0)
 
-## Project Structure
+Connect your **Android phone** to your **Mac** over local Wi-Fi—with **zero cloud servers**, **zero telemetry**, and a native **macOS Liquid Glass** interface.
 
-- `macos-app/` — Native **Swift / SwiftUI** macOS Menu Bar & Dashboard app (`PhoneLinkMac`).
-- `android-app/` — Native **Kotlin** Android companion app (`PhoneLinkCompanion`) with `NotificationListenerService`, `TelephonyManager` call state tracking, `SmsManager` replies, and `NsdManager` Bonjour discovery.
-- `docs/PROTOCOL.md` — Newline-delimited JSON-over-TCP wire protocol specification.
-- `scripts/mock_phone.py` — Python simulator to test the macOS app immediately without an Android device.
+## Features
 
-## Quick Start (macOS App)
+- **Real-Time Notifications & Privacy Lock**: Mirror WhatsApp, Google Messages, Gmail, and all Android notifications to your Mac menu bar and dashboard; toggle **Privacy Lock** to hide previews.
+- **Android Screen Mirroring & Remote Touch Control**: Cast your live Android screen (`MediaProjection`) to Mac and click, swipe, or press **Back / Home / Recents** directly from Mac.
+- **Phone Dialer, Call Controls & Live Audio**: Dial numbers or contacts from Mac (`TelecomManager.placeCall`), **Answer / Decline / Mute / End** calls, and route two-way call audio through your Mac mic & speakers.
+- **SMS / Google Messages Inbox**: Full two-pane conversation threads with contact name resolution, real-time incoming SMS, and instant replies from Mac.
+- **Phone File Explorer**: Browse your Android storage folders (`Downloads`, `DCIM`, `Documents`, etc.) from Mac, download any file to `~/Downloads/PhoneLink/`, or drag-and-drop upload files to your phone.
+- **Phone Photos & Gallery Sync**: Browse thumbnails from your phone's Gallery / Google Photos and download full-resolution images to your Mac.
+- **Contacts, Shared Clipboard, Find My Phone & Media Remote**: Sync contacts, share clipboard text, ring your phone loudly to find it, and control media playback/volume.
 
-1. Build and run the macOS app:
-   ```bash
-   cd macos-app
-   swift run PhoneLinkMac
-   ```
-2. Open the **Pair Phone** tab (or check the menu bar icon) to see your **Mac IP**, **Port (48721)**, **QR Code**, and **6-digit Pairing PIN**.
+## Downloads
 
-## Quick Test with Mock Phone Simulator
+- **macOS (`PhoneLinkMac.dmg`)**: [Download from Releases](https://github.com/Satyamjha108/phone-link-mac/releases/latest)
+- **Android (`PhoneLinkCompanion.apk`)**: [Download from Releases](https://github.com/Satyamjha108/phone-link-mac/releases/latest)
 
-In a second terminal (while `PhoneLinkMac` is running):
-```bash
-python3 scripts/mock_phone.py --pin <6-DIGIT-PIN>
-```
-You will immediately see the simulated phone connect, show battery/charging status, pop a WhatsApp notification, and trigger an incoming call banner.
+## Architecture
 
-## Android Companion Setup
-
-1. Open `android-app/` in **Android Studio** (or build with Gradle) and install it on your Android phone.
-2. Open **Phone Link Companion** on your phone:
-   - Tap **1. Enable Notification Access** and allow `Phone Link Notification Mirror`.
-   - Tap **2. Grant Phone, Contacts & SMS Permissions**.
-   - Enter your Mac's IP (auto-discovered via Bonjour if on the same Wi-Fi) and the 6-digit PIN from the Mac app, then tap **Connect to Mac**.
+- `macos-app/` — Native **Swift / SwiftUI** macOS app (`Network.framework`, `AVAudioEngine`, `UserNotifications`, `IOBluetooth`).
+- `android-app/` — Native **Kotlin** Android companion (`NotificationListenerService`, `MediaProjection`, `AccessibilityService`, `TelecomManager`, `MediaStore`, `SmsManager`).
+- `docs/PROTOCOL.md` — Local TCP wire protocol (`48721` control, `48722` audio, `48723` files, `48724` screen mirror).
