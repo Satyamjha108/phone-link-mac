@@ -4,7 +4,7 @@ import Darwin
 
 public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
     func serverDidUpdateListeningPort(_ port: UInt16)
-    func serverDidPair(deviceName: String, deviceId: String, sessionToken: String)
+    func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?)
     func serverDidRejectPairing(deviceName: String)
     func serverDidDisconnect()
     func serverDidReceiveMessage(_ message: IncomingWireMessage)
@@ -112,6 +112,41 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendMakeCall(phoneNumber: String) {
+        let env = WireEnvelope(type: .makeCall, payload: MakeCallPayload(phoneNumber: phoneNumber))
+        send(env)
+    }
+
+    public func requestContacts() {
+        let env = WireEnvelope(type: .requestContacts, payload: EmptyPayload())
+        send(env)
+    }
+
+    public func requestPhotos(limit: Int = 48) {
+        let env = WireEnvelope(type: .requestPhotos, payload: RequestPhotosPayload(limit: limit))
+        send(env)
+    }
+
+    public func requestFullPhoto(photoId: String) {
+        let env = WireEnvelope(type: .requestFullPhoto, payload: RequestFullPhotoPayload(photoId: photoId))
+        send(env)
+    }
+
+    public func sendClipboard(text: String) {
+        let env = WireEnvelope(type: .clipboardUpdate, payload: ClipboardPayload(text: text))
+        send(env)
+    }
+
+    public func sendRingPhone(active: Bool) {
+        let env = WireEnvelope(type: .ringPhone, payload: RingPhonePayload(active: active))
+        send(env)
+    }
+
+    public func sendMediaControl(action: String) {
+        let env = WireEnvelope(type: .mediaControl, payload: MediaControlPayload(action: action))
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard let conn = self.activeConnection, self.isAuthenticated else { return }
@@ -197,7 +232,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
                     )
                 )
                 sendRaw(ack, on: connection)
-                delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken)
+                var peerIP: String?
+                if case .hostPort(let host, _) = connection.endpoint {
+                    peerIP = "\(host)".components(separatedBy: "%").first
+                }
+                delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken, peerHost: peerIP)
             } else {
                 let ack = WireEnvelope(
                     type: .pairAck,

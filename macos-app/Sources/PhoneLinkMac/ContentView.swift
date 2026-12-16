@@ -1,20 +1,27 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import PhoneLinkCore
 
 enum DashboardTab: String, CaseIterable, Identifiable {
     case notifications = "Notifications"
     case messages = "Messages"
-    case calls = "Calls"
-    case pair = "Pair Phone"
+    case dialer = "Dialer & Calls"
+    case contacts = "Contacts"
+    case photos = "Photos"
+    case filesAndTools = "Files & Tools"
+    case pair = "Pair & Privacy"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
-        case .notifications: return "bell.badge"
-        case .messages: return "message"
-        case .calls: return "phone"
-        case .pair: return "qrcode"
+        case .notifications: return "bell.badge.fill"
+        case .messages: return "message.fill"
+        case .dialer: return "phone.fill"
+        case .contacts: return "person.crop.circle.fill"
+        case .photos: return "photo.on.rectangle.angled"
+        case .filesAndTools: return "folder.fill.badge.gearshape"
+        case .pair: return "lock.shield.fill"
         }
     }
 }
@@ -22,10 +29,35 @@ enum DashboardTab: String, CaseIterable, Identifiable {
 final class DashboardUIState: ObservableObject {
     @Published var selectedTab: DashboardTab = .notifications
     @Published var searchText: String = ""
+    @Published var contactSearch: String = ""
+    @Published var dialNumber: String = ""
     @Published var selectedThreadId: String?
     @Published var newSmsRecipient: String = ""
     @Published var isComposingNewSms: Bool = false
     @Published var replyMessage: String = ""
+    @Published var isDropTargeted: Bool = false
+}
+
+struct GlassCard<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.35), .white.opacity(0.08)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: .black.opacity(0.14), radius: 10, x: 0, y: 4)
+    }
 }
 
 struct ContentView: View {
@@ -33,80 +65,159 @@ struct ContentView: View {
     @ObservedObject var uiState = DashboardUIState()
 
     var body: some View {
-        NavigationSplitView {
-            VStack(alignment: .leading, spacing: 16) {
-                deviceHeader
+        ZStack {
+            // Ambient glassmorphic gradient backdrop
+            LinearGradient(
+                colors: [
+                    Color(red: 0.08, green: 0.11, blue: 0.22),
+                    Color(red: 0.13, green: 0.09, blue: 0.24),
+                    Color(red: 0.06, green: 0.14, blue: 0.20)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
-                List(DashboardTab.allCases, selection: $uiState.selectedTab) { tab in
-                    Label(tab.rawValue, systemImage: tab.icon)
-                        .tag(tab)
-                }
-                .listStyle(.sidebar)
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
-        } detail: {
-            VStack(spacing: 0) {
-                if let call = store.activeCall {
-                    activeCallBanner(call)
-                }
+            HStack(spacing: 14) {
+                sidebar
+                    .frame(width: 230)
 
-                switch uiState.selectedTab {
-                case .notifications:
-                    notificationsView
-                case .messages:
-                    smsInboxView
-                case .calls:
-                    callsView
-                case .pair:
-                    pairView
+                VStack(spacing: 12) {
+                    if let call = store.activeCall {
+                        activeCallBanner(call)
+                    }
+
+                    GlassCard {
+                        Group {
+                            switch uiState.selectedTab {
+                            case .notifications:
+                                notificationsView
+                            case .messages:
+                                smsInboxView
+                            case .dialer:
+                                dialerAndCallsView
+                            case .contacts:
+                                contactsView
+                            case .photos:
+                                photosView
+                            case .filesAndTools:
+                                filesAndToolsView
+                            case .pair:
+                                pairView
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
+            .padding(14)
         }
+        .preferredColorScheme(.dark)
         .onAppear {
             store.markAllRead()
         }
     }
 
-    private var deviceHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 9, height: 9)
-                Text(statusTitle)
-                    .font(.headline)
-                    .lineLimit(1)
-            }
+    private var sidebar: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 14) {
+                // Device Status Card
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 10, height: 10)
+                            .shadow(color: statusColor.opacity(0.8), radius: 4)
+                        Text(statusTitle)
+                            .font(.headline)
+                            .lineLimit(1)
+                    }
 
-            if let battery = store.batteryLevel {
-                HStack(spacing: 4) {
-                    Image(systemName: store.isCharging ? "battery.100.bolt" : "battery.75")
-                    Text("\(battery)%")
-                    if store.isCharging {
-                        Text("Charging")
-                            .foregroundStyle(.green)
+                    if let battery = store.batteryLevel {
+                        HStack(spacing: 6) {
+                            Image(systemName: store.isCharging ? "battery.100.bolt" : "battery.75")
+                                .foregroundStyle(store.isCharging ? .green : .secondary)
+                            Text("\(battery)%")
+                            if store.isCharging {
+                                Text("Charging")
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                        .font(.caption)
+                    } else {
+                        Text("Wi-Fi Port \(store.listeningPort)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let bt = store.bluetoothDeviceName {
+                        HStack(spacing: 4) {
+                            Image(systemName: "wave.3.right.circle.fill")
+                                .foregroundStyle(.cyan)
+                            Text("BT: \(bt)")
+                                .lineLimit(1)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            } else {
-                Text("Port \(store.listeningPort)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
 
-            if let bt = store.bluetoothDeviceName {
-                HStack(spacing: 4) {
-                    Image(systemName: "wave.3.right.circle.fill")
-                        .foregroundStyle(.blue)
-                    Text("BT: \(bt)")
-                        .lineLimit(1)
+                // Navigation Tabs
+                VStack(spacing: 4) {
+                    ForEach(DashboardTab.allCases) { tab in
+                        Button {
+                            uiState.selectedTab = tab
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: tab.icon)
+                                    .frame(width: 20)
+                                Text(tab.rawValue)
+                                    .font(.subheadline.weight(uiState.selectedTab == tab ? .semibold : .regular))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(
+                                uiState.selectedTab == tab
+                                    ? AnyShapeStyle(LinearGradient(colors: [.cyan.opacity(0.35), .indigo.opacity(0.35)], startPoint: .leading, endPoint: .trailing))
+                                    : AnyShapeStyle(Color.clear),
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                // Quick Privacy Toggle + Branding
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: $store.privacyHidePreviews) {
+                        Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash.fill" : "eye.fill")
+                            .font(.caption)
+                    }
+                    .toggleStyle(.switch)
+
+                    Divider().opacity(0.3)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Phone Link for Mac v2.0")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                        Text("Made by Satyam Kumar")
+                            .font(.caption.bold())
+                            .foregroundStyle(
+                                LinearGradient(colors: [.cyan, .mint], startPoint: .leading, endPoint: .trailing)
+                            )
+                    }
+                }
+                .padding(.top, 4)
             }
+            .padding(14)
         }
-        .padding([.top, .horizontal])
     }
 
     private var statusColor: Color {
@@ -146,18 +257,14 @@ struct ContentView: View {
             Spacer()
 
             if call.state == .ringing {
-                Button("Answer") {
-                    store.answerActiveCall()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(.green)
+                Button("Answer") { store.answerActiveCall() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.white)
+                    .foregroundStyle(.green)
 
-                Button("Decline") {
-                    store.rejectActiveCall()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                Button("Decline") { store.rejectActiveCall() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
             } else {
                 Button {
                     store.toggleMicMute()
@@ -167,17 +274,23 @@ struct ContentView: View {
                 .buttonStyle(.bordered)
                 .tint(.white)
 
-                Button("End Call") {
-                    store.endActiveCall()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                Button("End Call") { store.endActiveCall() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
             }
         }
         .padding()
-        .background(call.state == .ringing ? Color.green : Color.blue)
+        .background(
+            LinearGradient(
+                colors: call.state == .ringing ? [.green, .mint.opacity(0.8)] : [.blue, .indigo],
+                startPoint: .leading,
+                endPoint: .trailing
+            ),
+            in: RoundedRectangle(cornerRadius: 14)
+        )
     }
 
+    // MARK: - Notifications
     private var notificationsView: some View {
         let items = store.notifications.filter { item in
             uiState.searchText.isEmpty ||
@@ -188,37 +301,39 @@ struct ContentView: View {
 
         return VStack(spacing: 0) {
             HStack {
-                TextField("Search notifications...", text: $uiState.searchText)
+                Text("Live Notifications")
+                    .font(.title3.bold())
+                Spacer()
+                TextField("Search...", text: $uiState.searchText)
                     .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
                 if !store.notifications.isEmpty {
-                    Button("Clear All") {
-                        store.clearAllNotifications()
-                    }
+                    Button("Clear All") { store.clearAllNotifications() }
                 }
             }
             .padding()
 
-            Divider()
+            Divider().opacity(0.3)
 
             if items.isEmpty {
                 ContentUnavailableView(
                     "No Notifications Yet",
                     systemImage: "bell.slash",
-                    description: Text("Notifications from your Android phone will appear here in real time.")
+                    description: Text("Notifications from WhatsApp, Google Messages, Gmail, and all apps appear here.")
                 )
             } else {
                 List(items) { item in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: iconForCategory(item.category))
                             .font(.title3)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(.cyan)
                             .frame(width: 28)
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(item.appName)
                                     .font(.caption.bold())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.cyan)
                                 Spacer()
                                 Text(item.receivedAt, style: .time)
                                     .font(.caption2)
@@ -226,63 +341,51 @@ struct ContentView: View {
                             }
                             Text(item.title)
                                 .font(.headline)
-                            Text(item.text)
+                            Text(store.privacyHidePreviews ? "•••••• (Privacy Lock Enabled)" : item.text)
                                 .font(.body)
                                 .foregroundStyle(.primary)
                                 .textSelection(.enabled)
                         }
 
-                        Button {
-                            store.dismissNotification(item)
-                        } label: {
-                            Image(systemName: "xmark.circle")
+                        Button { store.dismissNotification(item) } label: {
+                            Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("Dismiss on Mac & Phone")
                     }
                     .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
                 }
+                .scrollContentBackground(.hidden)
             }
         }
     }
 
+    // MARK: - SMS Inbox
     private var smsInboxView: some View {
         let threads = store.smsThreads
         let activeThread = threads.first { $0.id == uiState.selectedThreadId } ?? threads.first
 
         return HStack(spacing: 0) {
-            // Left pane: Conversation list
             VStack(spacing: 0) {
                 HStack {
-                    Text("SMS Inbox")
+                    Text("Messages")
                         .font(.headline)
                     Spacer()
-                    Button {
-                        store.refreshSmsInbox()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .help("Sync SMS Inbox from Phone")
-
+                    Button { store.refreshSmsInbox() } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Sync Text History")
                     Button {
                         uiState.isComposingNewSms = true
                         uiState.selectedThreadId = nil
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
-                    .help("New SMS")
+                    } label: { Image(systemName: "square.and.pencil") }
+                        .help("New SMS")
                 }
-                .padding(10)
+                .padding(12)
 
-                Divider()
+                Divider().opacity(0.3)
 
                 if threads.isEmpty {
-                    ContentUnavailableView(
-                        "No SMS Conversations",
-                        systemImage: "message",
-                        description: Text("Click Sync once your phone is connected.")
-                    )
+                    ContentUnavailableView("No Text History", systemImage: "message", description: Text("Tap Sync after granting SMS permission."))
                 } else {
                     List(threads, selection: $uiState.selectedThreadId) { thread in
                         VStack(alignment: .leading, spacing: 3) {
@@ -298,7 +401,7 @@ struct ContentView: View {
                                 }
                             }
                             if let last = thread.lastMessage {
-                                Text((last.isOutgoing ? "You: " : "") + last.body)
+                                Text(store.privacyHidePreviews ? "••••••" : ((last.isOutgoing ? "You: " : "") + last.body))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
@@ -306,45 +409,49 @@ struct ContentView: View {
                         }
                         .padding(.vertical, 4)
                         .tag(thread.id)
+                        .listRowBackground(Color.clear)
                         .onTapGesture {
                             uiState.isComposingNewSms = false
                             uiState.selectedThreadId = thread.id
                         }
                     }
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .frame(width: 240)
+            .frame(width: 250)
 
-            Divider()
+            Divider().opacity(0.3)
 
-            // Right pane: Thread messages + reply box
             VStack(spacing: 0) {
                 if uiState.isComposingNewSms {
                     HStack {
-                        Text("To:")
-                            .foregroundStyle(.secondary)
-                        TextField("Phone number (e.g. +15550192834)", text: $uiState.newSmsRecipient)
+                        Text("To:").foregroundStyle(.secondary)
+                        TextField("Phone number (e.g. +919876543210)", text: $uiState.newSmsRecipient)
                             .textFieldStyle(.roundedBorder)
                     }
                     .padding()
-                    Divider()
+                    Divider().opacity(0.3)
                     Spacer()
                     smsReplyBar(targetNumber: uiState.newSmsRecipient)
                 } else if let thread = activeThread {
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(thread.displayTitle)
-                                .font(.headline)
+                            Text(thread.displayTitle).font(.headline)
                             if thread.displayTitle != thread.phoneNumber {
-                                Text(thread.phoneNumber)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Text(thread.phoneNumber).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
+                        Button {
+                            store.placeCall(to: thread.phoneNumber)
+                        } label: {
+                            Label("Call", systemImage: "phone.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
                     }
                     .padding()
-                    Divider()
+                    Divider().opacity(0.3)
 
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -356,9 +463,13 @@ struct ContentView: View {
                                             Text(msg.body)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
-                                                .background(msg.isOutgoing ? Color.accentColor : Color.secondary.opacity(0.2))
-                                                .foregroundStyle(msg.isOutgoing ? .white : .primary)
-                                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                .background(
+                                                    msg.isOutgoing
+                                                        ? AnyShapeStyle(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                                        : AnyShapeStyle(.white.opacity(0.14))
+                                                )
+                                                .foregroundStyle(.white)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14))
                                                 .textSelection(.enabled)
                                             Text(msg.date, style: .time)
                                                 .font(.caption2)
@@ -378,14 +489,10 @@ struct ContentView: View {
                         }
                     }
 
-                    Divider()
+                    Divider().opacity(0.3)
                     smsReplyBar(targetNumber: thread.phoneNumber)
                 } else {
-                    ContentUnavailableView(
-                        "Select a Conversation",
-                        systemImage: "bubble.left.and.bubble.right",
-                        description: Text("Choose a thread on the left or start a new SMS.")
-                    )
+                    ContentUnavailableView("Select a Conversation", systemImage: "bubble.left.and.bubble.right")
                 }
             }
         }
@@ -395,14 +502,10 @@ struct ContentView: View {
         HStack(spacing: 8) {
             TextField("Type an SMS message...", text: $uiState.replyMessage)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    sendReply(to: targetNumber)
-                }
-            Button("Send") {
-                sendReply(to: targetNumber)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(targetNumber.trimmingCharacters(in: .whitespaces).isEmpty || uiState.replyMessage.trimmingCharacters(in: .whitespaces).isEmpty)
+                .onSubmit { sendReply(to: targetNumber) }
+            Button("Send") { sendReply(to: targetNumber) }
+                .buttonStyle(.borderedProminent)
+                .disabled(targetNumber.trimmingCharacters(in: .whitespaces).isEmpty || uiState.replyMessage.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding()
     }
@@ -412,94 +515,382 @@ struct ContentView: View {
         guard !number.isEmpty, !trimmed.isEmpty else { return }
         store.sendSms(to: number, message: trimmed)
         uiState.replyMessage = ""
-        if uiState.isComposingNewSms {
-            uiState.isComposingNewSms = false
-        }
+        if uiState.isComposingNewSms { uiState.isComposingNewSms = false }
     }
 
-    private var callsView: some View {
-        Group {
-            if store.callHistory.isEmpty {
-                ContentUnavailableView(
-                    "No Calls Recorded",
-                    systemImage: "phone.down",
-                    description: Text("Incoming and missed calls from your Android phone will appear here.")
-                )
-            } else {
-                List(store.callHistory) { call in
-                    HStack {
-                        Image(systemName: call.state == .missed ? "phone.arrow.down.left" : "phone.fill")
-                            .foregroundStyle(call.state == .missed ? .red : .green)
-                        VStack(alignment: .leading) {
-                            Text(call.displayCaller)
-                                .font(.headline)
-                            Text(call.phoneNumber)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+    // MARK: - Dialer & Calls
+    private var dialerAndCallsView: some View {
+        HStack(spacing: 0) {
+            // Left: Keypad Dialer
+            VStack(spacing: 16) {
+                Text("Phone Dialer")
+                    .font(.title3.bold())
+
+                HStack {
+                    TextField("Enter number...", text: $uiState.dialNumber)
+                        .font(.system(size: 22, weight: .medium, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .textFieldStyle(.plain)
+                        .padding(10)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    if !uiState.dialNumber.isEmpty {
+                        Button { uiState.dialNumber.removeLast() } label: {
+                            Image(systemName: "delete.left.fill")
+                                .font(.title3)
                         }
-                        Spacer()
-                        VStack(alignment: .trailing) {
-                            Text(call.state.rawValue.capitalized)
-                                .font(.caption.bold())
-                            Text(call.timestamp, style: .time)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+
+                let rows = [
+                    ["1", "2", "3"],
+                    ["4", "5", "6"],
+                    ["7", "8", "9"],
+                    ["*", "0", "#"]
+                ]
+                VStack(spacing: 10) {
+                    ForEach(rows, id: \.self) { row in
+                        HStack(spacing: 14) {
+                            ForEach(row, id: \.self) { digit in
+                                Button {
+                                    uiState.dialNumber.append(digit)
+                                } label: {
+                                    Text(digit)
+                                        .font(.title2.bold())
+                                        .frame(width: 58, height: 58)
+                                        .background(.white.opacity(0.12), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-                    .padding(.vertical, 4)
+                }
+
+                HStack(spacing: 16) {
+                    Button {
+                        store.placeCall(to: uiState.dialNumber)
+                    } label: {
+                        Label("Call", systemImage: "phone.fill")
+                            .font(.headline)
+                            .frame(width: 140, height: 42)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .disabled(uiState.dialNumber.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding()
+            .frame(width: 300)
+
+            Divider().opacity(0.3)
+
+            // Right: Call Log
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Recent Calls")
+                    .font(.headline)
+                    .padding()
+                Divider().opacity(0.3)
+                if store.callHistory.isEmpty {
+                    ContentUnavailableView("No Calls Yet", systemImage: "phone.down")
+                } else {
+                    List(store.callHistory) { call in
+                        HStack {
+                            Image(systemName: call.state == .missed ? "phone.arrow.down.left" : "phone.fill")
+                                .foregroundStyle(call.state == .missed ? .red : .green)
+                            VStack(alignment: .leading) {
+                                Text(call.displayCaller).font(.headline)
+                                Text(call.phoneNumber).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                store.placeCall(to: call.phoneNumber)
+                            } label: {
+                                Image(systemName: "phone.circle.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(.green)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 4)
+                        .listRowBackground(Color.clear)
+                    }
+                    .scrollContentBackground(.hidden)
                 }
             }
         }
     }
 
+    // MARK: - Contacts
+    private var contactsView: some View {
+        let filtered = store.contacts.filter {
+            uiState.contactSearch.isEmpty ||
+            $0.name.localizedCaseInsensitiveContains(uiState.contactSearch) ||
+            $0.phoneNumber.localizedCaseInsensitiveContains(uiState.contactSearch)
+        }
+
+        return VStack(spacing: 0) {
+            HStack {
+                Text("Contacts (\(store.contacts.count))")
+                    .font(.title3.bold())
+                Spacer()
+                TextField("Search contacts...", text: $uiState.contactSearch)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                Button { store.syncContacts() } label: { Label("Sync", systemImage: "arrow.clockwise") }
+            }
+            .padding()
+            Divider().opacity(0.3)
+
+            if filtered.isEmpty {
+                ContentUnavailableView("No Contacts Synced", systemImage: "person.2.slash", description: Text("Tap Sync once connected to your phone."))
+            } else {
+                List(filtered) { c in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(c.name).font(.headline)
+                            Text(c.phoneNumber).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            uiState.isComposingNewSms = true
+                            uiState.newSmsRecipient = c.phoneNumber
+                            uiState.selectedTab = .messages
+                        } label: {
+                            Image(systemName: "message.fill")
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button {
+                            store.placeCall(to: c.phoneNumber)
+                        } label: {
+                            Image(systemName: "phone.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                }
+                .scrollContentBackground(.hidden)
+            }
+        }
+    }
+
+    // MARK: - Photos
+    private var photosView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Phone Photos & Google Photos")
+                    .font(.title3.bold())
+                Spacer()
+                if let saved = store.savedFullPhotoPath {
+                    Text("Saved: \(URL(fileURLWithPath: saved).lastPathComponent)")
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
+                Button { store.syncPhotos() } label: { Label("Sync Photos", systemImage: "arrow.clockwise") }
+            }
+            .padding()
+            Divider().opacity(0.3)
+
+            if store.photos.isEmpty {
+                ContentUnavailableView("No Photos Loaded", systemImage: "photo.on.rectangle", description: Text("Grant Photos permission on Android and tap Sync Photos."))
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                        ForEach(store.photos) { photo in
+                            Button {
+                                store.downloadFullPhoto(photo)
+                            } label: {
+                                VStack(spacing: 4) {
+                                    if let data = Data(base64Encoded: photo.thumbnailBase64), let img = NSImage(data: data) {
+                                        Image(nsImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 130, height: 130)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .fill(.white.opacity(0.1))
+                                            .frame(width: 130, height: 130)
+                                    }
+                                    Text(photo.displayName)
+                                        .font(.caption2)
+                                        .lineLimit(1)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help("Click to download full resolution to ~/Downloads/PhoneLink/Photos")
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+    }
+
+    // MARK: - Files & Tools
+    private var filesAndToolsView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Seamless File Sharing & Remote Tools")
+                    .font(.title3.bold())
+
+                // Drop zone + File Picker
+                HStack(spacing: 16) {
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.up.doc.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.cyan)
+                        Text("Drop any file or photo here to send to your Android phone")
+                            .font(.subheadline)
+                        Button("Choose File to Send...") {
+                            let panel = NSOpenPanel()
+                            panel.allowsMultipleSelection = true
+                            if panel.runModal() == .OK {
+                                for url in panel.urls {
+                                    store.sendFileToPhone(url: url)
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
+                    .background(uiState.isDropTargeted ? Color.cyan.opacity(0.2) : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6])).foregroundStyle(.cyan.opacity(0.6)))
+                    .onDrop(of: [.fileURL], isTargeted: $uiState.isDropTargeted) { providers in
+                        for p in providers {
+                            p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                                    Task { @MainActor in store.sendFileToPhone(url: url) }
+                                }
+                            }
+                        }
+                        return true
+                    }
+                }
+
+                // Quick Tools Grid: Clipboard, Find Phone, Media Remote
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Shared Clipboard", systemImage: "doc.on.clipboard.fill").font(.headline)
+                        Button("Send Mac Clipboard -> Phone") { store.pushClipboardToPhone() }
+                            .buttonStyle(.bordered)
+                        if !store.lastPhoneClipboard.isEmpty {
+                            Text("From Phone: \(store.lastPhoneClipboard)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Find My Phone", systemImage: "iphone.radiowaves.left.and.right").font(.headline)
+                        Button(store.isRingingPhone ? "Stop Ringing" : "Ring Phone Loudly") {
+                            store.toggleRingPhone()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(store.isRingingPhone ? .red : .orange)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Media Remote", systemImage: "music.note").font(.headline)
+                        HStack {
+                            Button { store.sendMedia("prev") } label: { Image(systemName: "backward.fill") }
+                            Button { store.sendMedia("play_pause") } label: { Image(systemName: "playpause.fill") }
+                            Button { store.sendMedia("next") } label: { Image(systemName: "forward.fill") }
+                            Button { store.sendMedia("vol_down") } label: { Image(systemName: "speaker.wave.1.fill") }
+                            Button { store.sendMedia("vol_up") } label: { Image(systemName: "speaker.wave.3.fill") }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                }
+
+                Text("Recent File Transfers (~/Downloads/PhoneLink/)")
+                    .font(.headline)
+                if store.sharedFiles.isEmpty {
+                    Text("No files transferred yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(store.sharedFiles) { file in
+                        HStack {
+                            Image(systemName: file.isOutgoing ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                                .foregroundStyle(file.isOutgoing ? .cyan : .green)
+                            Text(file.fileName).font(.subheadline)
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: file.fileSize, countStyle: .file))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Reveal") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.localPath)])
+                            }
+                            .buttonStyle(.link)
+                        }
+                        .padding(8)
+                        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            .padding()
+        }
+    }
+
+    // MARK: - Pair & Privacy
     private var pairView: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 18) {
             Text("Pair Your Android Phone")
                 .font(.title2.bold())
 
-            Text("Make sure your Mac and Android phone are on the same Wi-Fi network, then scan this QR code or enter the details in the Phone Link Android app.")
+            Text("100% Local Wi-Fi Only — zero cloud servers, zero tracking, zero third-party relays. Your messages, calls, photos, and files stay strictly between your phone and your Mac.")
                 .multilineTextAlignment(.center)
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: 460)
+                .frame(maxWidth: 480)
 
             QRCodeView(payload: store.qrPayload)
-                .frame(width: 180, height: 180)
+                .frame(width: 170, height: 170)
                 .padding(12)
                 .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 4)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .shadow(radius: 6)
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
-                    Text("Mac IP:")
-                        .foregroundStyle(.secondary)
-                    Text(store.localIP)
-                        .font(.monospaced(.body)())
-                        .textSelection(.enabled)
+                    Text("Mac IP:").foregroundStyle(.secondary)
+                    Text(store.localIP).font(.monospaced(.body)()).textSelection(.enabled)
                 }
                 GridRow {
-                    Text("Port:")
-                        .foregroundStyle(.secondary)
-                    Text("\(store.listeningPort)")
-                        .font(.monospaced(.body)())
+                    Text("Control / Audio / File Ports:").foregroundStyle(.secondary)
+                    Text("\(store.listeningPort) / 48722 / 48723").font(.monospaced(.body)())
                 }
                 GridRow {
-                    Text("Pairing PIN:")
-                        .foregroundStyle(.secondary)
-                    Text(store.pairingPin)
-                        .font(.monospaced(.title3)().bold())
-                        .textSelection(.enabled)
+                    Text("Pairing PIN:").foregroundStyle(.secondary)
+                    Text(store.pairingPin).font(.monospaced(.title3)().bold()).textSelection(.enabled)
                 }
             }
 
             HStack(spacing: 12) {
-                Button("Refresh Network") {
-                    store.refreshNetworkInfo()
-                }
-                Button("New PIN") {
-                    store.regeneratePin()
-                }
+                Button("Refresh Network") { store.refreshNetworkInfo() }
+                Button("New PIN") { store.regeneratePin() }
             }
+
+            Text("Made by Satyam Kumar")
+                .font(.footnote.bold())
+                .foregroundStyle(.cyan)
+                .padding(.top, 8)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)

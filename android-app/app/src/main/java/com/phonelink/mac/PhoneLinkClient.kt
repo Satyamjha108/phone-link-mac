@@ -1,11 +1,22 @@
 package com.phonelink.mac
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.util.Log
+import android.view.KeyEvent
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -23,12 +34,15 @@ object PhoneLinkClient {
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val sendExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val connected = AtomicBoolean(false)
 
     private var socket: Socket? = null
     private var writer: BufferedWriter? = null
-    private var currentHost: String = ""
+    var currentHost: String = ""
+        private set
+    private var activeRingtone: Ringtone? = null
 
     var onStatusChanged: ((String) -> Unit)? = null
     var onDismissNotificationRequested: ((String) -> Unit)? = null
@@ -40,6 +54,7 @@ object PhoneLinkClient {
         currentHost = host
         running.set(true)
         val appContext = context.applicationContext
+        FileTransferClient.startReceiver(appContext)
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
@@ -88,6 +103,8 @@ object PhoneLinkClient {
         running.set(false)
         connected.set(false)
         CallAudioStreamer.stop()
+        FileTransferClient.stopReceiver()
+        stopRingtone()
         closeSocket()
         notifyStatus("Disconnected")
     }
@@ -128,12 +145,13 @@ object PhoneLinkClient {
                     }
                     connected.set(true)
                     notifyStatus("Connected to $macName")
-                    // Push initial SMS inbox on connect
                     sendExecutor.execute {
-                        val history = SmsRepository.readRecentSms(context, 200)
-                        if (history.isNotEmpty()) {
-                            sendRaw(Protocol.smsHistory(history))
-                        }
+                        val sms = SmsRepository.readRecentSms(context, 200)
+                        if (sms.isNotEmpty()) sendRaw(Protocol.smsHistory(sms))
+                        val contacts = ContactsAndPhotosRepo.readContacts(context, 500)
+                        if (contacts.isNotEmpty()) sendRaw(Protocol.contactsSync(contacts))
+                        val photos = ContactsAndPhotosRepo.readRecentPhotos(context, 36)
+                        if (photos.isNotEmpty()) sendRaw(Protocol.photosList(photos))
                     }
                 } else {
                     connected.set(false)
@@ -148,9 +166,34 @@ object PhoneLinkClient {
                     sendRaw(Protocol.smsHistory(history))
                 }
             }
+            "request_contacts" -> {
+                sendExecutor.execute {
+                    val contacts = ContactsAndPhotosRepo.readContacts(context, 500)
+                    sendRaw(Protocol.contactsSync(contacts))
+                }
+            }
+            "request_photos" -> {
+                val limit = payload.optInt("limit", 36)
+                sendExecutor.execute {
+                    val photos = ContactsAndPhotosRepo.readRecentPhotos(context, limit)
+                    sendRaw(Protocol.photosList(photos))
+                }
+            }
+            "request_full_photo" -> {
+                val photoId = payload.optString("photo_id")
+                sendExecutor.execute {
+                    val pair = ContactsAndPhotosRepo.readFullPhoto(context, photoId)
+                    if (pair != null) {
+                        sendRaw(Protocol.photoFull(photoId, pair.first, pair.second))
+                    }
+                }
+            }
+            "make_call" -> {
+                val number = payload.optString("phone_number")
+                if (number.isNotEmpty()) placeCall(context, number)
+            }
             "call_action" -> {
-                val action = payload.optString("action")
-                handleCallAction(context, action)
+                handleCallAction(context, payload.optString("action"))
             }
             "audio_control" -> {
                 val enabled = payload.optBoolean("enabled", false)
@@ -160,11 +203,28 @@ object PhoneLinkClient {
                     CallAudioStreamer.stop()
                 }
             }
+            "clipboard_update" -> {
+                val text = payload.optString("text")
+                if (text.isNotEmpty()) {
+                    mainHandler.post {
+                        runCatching {
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cb.setPrimaryClip(ClipData.newPlainText("Mac Clipboard", text))
+                            notifyStatus("Clipboard updated from Mac")
+                        }
+                    }
+                }
+            }
+            "ring_phone" -> {
+                val active = payload.optBoolean("active", false)
+                if (active) startRingtone(context) else stopRingtone()
+            }
+            "media_control" -> {
+                handleMediaControl(context, payload.optString("action"))
+            }
             "dismiss_notification" -> {
                 val id = payload.optString("id")
-                if (id.isNotEmpty()) {
-                    onDismissNotificationRequested?.invoke(id)
-                }
+                if (id.isNotEmpty()) onDismissNotificationRequested?.invoke(id)
             }
             "send_sms" -> {
                 val number = payload.optString("phone_number")
@@ -172,6 +232,20 @@ object PhoneLinkClient {
                 if (number.isNotEmpty() && message.isNotEmpty()) {
                     sendSms(context, number, message)
                 }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun placeCall(context: Context, phoneNumber: String) {
+        mainHandler.post {
+            runCatching {
+                val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(phoneNumber)}")).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(intent)
+            }.onFailure {
+                Log.e(TAG, "placeCall failed: ${it.message}")
             }
         }
     }
@@ -194,6 +268,52 @@ object PhoneLinkClient {
         } catch (e: Exception) {
             Log.e(TAG, "Call action '$action' failed: ${e.message}")
         }
+    }
+
+    private fun startRingtone(context: Context) {
+        mainHandler.post {
+            runCatching {
+                stopRingtone()
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                val r = RingtoneManager.getRingtone(context, uri)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    r.audioAttributes = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    r.isLooping = true
+                }
+                r.play()
+                activeRingtone = r
+            }
+        }
+    }
+
+    private fun stopRingtone() {
+        mainHandler.post {
+            runCatching { activeRingtone?.stop() }
+            activeRingtone = null
+        }
+    }
+
+    private fun handleMediaControl(context: Context, action: String) {
+        runCatching {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            when (action) {
+                "vol_up" -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                "vol_down" -> am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                "play_pause" -> dispatchMediaKey(am, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                "next" -> dispatchMediaKey(am, KeyEvent.KEYCODE_MEDIA_NEXT)
+                "prev" -> dispatchMediaKey(am, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            }
+        }
+    }
+
+    private fun dispatchMediaKey(am: AudioManager, keyCode: Int) {
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
     private fun sendSms(context: Context, phoneNumber: String, message: String) {

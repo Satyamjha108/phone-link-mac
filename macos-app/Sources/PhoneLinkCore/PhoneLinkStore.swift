@@ -41,11 +41,20 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var unreadCount: Int = 0
 
     @Published public var smsMessages: [SmsItemPayload] = []
+    @Published public var contacts: [ContactItem] = []
+    @Published public var photos: [PhotoThumbItem] = []
+    @Published public var savedFullPhotoPath: String?
+    @Published public var sharedFiles: [SharedFileItem] = []
+    @Published public var lastPhoneClipboard: String = ""
+    @Published public var isRingingPhone: Bool = false
+    @Published public var privacyHidePreviews: Bool = false
+
     @Published public var isAudioBridgeActive: Bool = false
     @Published public var isMicMuted: Bool = false
 
     private let server = PhoneLinkServer()
     private let audioBridge = CallAudioBridge()
+    private let fileServer = FileTransferServer()
     private let hasBundleIdentifier = Bundle.main.bundleIdentifier != nil
 
     public var qrPayload: String {
@@ -53,13 +62,16 @@ public final class PhoneLinkStore: ObservableObject {
     }
 
     public var smsThreads: [SmsThread] {
+        let contactLookup: [String: String] = Dictionary(
+            contacts.map { (Self.normalizeDigits($0.phoneNumber), $0.name) },
+            uniquingKeysWith: { first, _ in first }
+        )
         let grouped = Dictionary(grouping: smsMessages) { msg in
-            let digits = msg.phoneNumber.filter { $0.isNumber || $0 == "+" }
-            return digits.isEmpty ? msg.phoneNumber : String(digits.suffix(10))
+            Self.normalizeDigits(msg.phoneNumber)
         }
         return grouped.map { key, msgs in
             let sorted = msgs.sorted { $0.dateMs < $1.dateMs }
-            let name = sorted.compactMap { $0.contactName }.first { !$0.isEmpty }
+            let name = sorted.compactMap { $0.contactName }.first { !$0.isEmpty } ?? contactLookup[key]
             let number = sorted.last?.phoneNumber ?? key
             return SmsThread(id: key, phoneNumber: number, contactName: name, messages: sorted)
         }
@@ -69,11 +81,18 @@ public final class PhoneLinkStore: ObservableObject {
     public init(autoStart: Bool = true) {
         self.pairingPin = server.currentPin
         server.delegate = self
+        fileServer.delegate = self
         if autoStart {
             requestNotificationPermissionIfBundled()
             server.start()
+            fileServer.start()
             refreshBluetoothStatus()
         }
+    }
+
+    private static func normalizeDigits(_ phone: String) -> String {
+        let digits = phone.filter { $0.isNumber || $0 == "+" }
+        return digits.isEmpty ? phone : String(digits.suffix(10))
     }
 
     public func refreshNetworkInfo() {
@@ -106,12 +125,48 @@ public final class PhoneLinkStore: ObservableObject {
         server.requestSmsHistory(limit: 200)
     }
 
+    public func syncContacts() {
+        server.requestContacts()
+    }
+
+    public func syncPhotos() {
+        server.requestPhotos(limit: 48)
+    }
+
+    public func downloadFullPhoto(_ photo: PhotoThumbItem) {
+        server.requestFullPhoto(photoId: photo.id)
+    }
+
+    public func sendFileToPhone(url: URL) {
+        fileServer.sendFile(url: url)
+    }
+
+    public func pushClipboardToPhone() {
+        if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
+            server.sendClipboard(text: text)
+        }
+    }
+
+    public func toggleRingPhone() {
+        isRingingPhone.toggle()
+        server.sendRingPhone(active: isRingingPhone)
+    }
+
+    public func sendMedia(_ action: String) {
+        server.sendMediaControl(action: action)
+    }
+
+    public func placeCall(to phoneNumber: String) {
+        let trimmed = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        server.sendMakeCall(phoneNumber: trimmed)
+    }
+
     public func sendSms(to phoneNumber: String, message: String) {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !phoneNumber.isEmpty, !trimmed.isEmpty else { return }
         server.sendSms(phoneNumber: phoneNumber, message: trimmed)
 
-        // Optimistically append to local SMS inbox
         let item = SmsItemPayload(
             id: UUID().uuidString,
             threadId: phoneNumber,
@@ -186,10 +241,11 @@ public final class PhoneLinkStore: ObservableObject {
                 notifications = Array(notifications.prefix(200))
             }
             unreadCount += 1
+            let bodyText = privacyHidePreviews ? "New notification (hidden by Privacy Lock)" : item.text
             postMacNotification(
                 id: "notif-\(item.id)",
                 title: "\(item.appName): \(item.title)",
-                body: item.text
+                body: bodyText
             )
 
         case .notificationRemoved(_, let payload):
@@ -204,11 +260,35 @@ public final class PhoneLinkStore: ObservableObject {
             if !smsMessages.contains(where: { $0.id == sms.id }) {
                 smsMessages.append(sms)
             }
+            let bodyText = privacyHidePreviews ? "New message (hidden by Privacy Lock)" : sms.body
             postMacNotification(
                 id: "sms-\(sms.id)",
                 title: "SMS from \(sms.displaySender)",
-                body: sms.body
+                body: bodyText
             )
+
+        case .contactsSync(_, let payload):
+            contacts = payload.contacts.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+        case .photosList(_, let payload):
+            photos = payload.photos
+
+        case .photoFull(_, let payload):
+            if let data = Data(base64Encoded: payload.imageBase64) {
+                let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+                    .appendingPathComponent("PhoneLink/Photos", isDirectory: true)
+                try? FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+                let target = downloads.appendingPathComponent(payload.displayName)
+                try? data.write(to: target)
+                savedFullPhotoPath = target.path
+                sharedFiles.insert(SharedFileItem(fileName: payload.displayName, fileSize: Int64(data.count), localPath: target.path, isOutgoing: false), at: 0)
+                NSWorkspace.shared.open(target)
+            }
+
+        case .clipboardUpdate(_, let payload):
+            lastPhoneClipboard = payload.text
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(payload.text, forType: .string)
 
         case .callEvent(let ts, let payload):
             let call = PhoneCallEvent(payload: payload, timestampMs: ts)
@@ -271,24 +351,23 @@ public final class PhoneLinkStore: ObservableObject {
 
 extension PhoneLinkStore: PhoneLinkServerDelegate {
     nonisolated public func serverDidUpdateListeningPort(_ port: UInt16) {
-        Task { @MainActor in
-            self.listeningPort = port
-        }
+        Task { @MainActor in self.listeningPort = port }
     }
 
-    nonisolated public func serverDidPair(deviceName: String, deviceId: String, sessionToken: String) {
+    nonisolated public func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?) {
         Task { @MainActor in
             self.deviceName = deviceName
             self.connectionState = .connected(deviceName: deviceName)
+            self.fileServer.setPeerHost(peerHost)
             self.refreshBluetoothStatus()
             self.refreshSmsInbox()
+            self.syncContacts()
+            self.syncPhotos()
         }
     }
 
     nonisolated public func serverDidRejectPairing(deviceName: String) {
-        Task { @MainActor in
-            self.connectionState = .rejected(deviceName: deviceName)
-        }
+        Task { @MainActor in self.connectionState = .rejected(deviceName: deviceName) }
     }
 
     nonisolated public func serverDidDisconnect() {
@@ -300,8 +379,21 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
     }
 
     nonisolated public func serverDidReceiveMessage(_ message: IncomingWireMessage) {
+        Task { @MainActor in self.handleIncomingMessage(message) }
+    }
+}
+
+extension PhoneLinkStore: FileTransferDelegate {
+    nonisolated public func fileTransferDidReceive(fileName: String, fileSize: Int64, localPath: String) {
         Task { @MainActor in
-            self.handleIncomingMessage(message)
+            self.sharedFiles.insert(SharedFileItem(fileName: fileName, fileSize: fileSize, localPath: localPath, isOutgoing: false), at: 0)
+            self.postMacNotification(id: "file-\(UUID().uuidString)", title: "File Received from Phone", body: fileName)
+        }
+    }
+
+    nonisolated public func fileTransferDidSend(fileName: String, fileSize: Int64, localPath: String) {
+        Task { @MainActor in
+            self.sharedFiles.insert(SharedFileItem(fileName: fileName, fileSize: fileSize, localPath: localPath, isOutgoing: true), at: 0)
         }
     }
 }

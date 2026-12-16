@@ -8,10 +8,20 @@ public enum WireMessageType: String, Codable, Sendable {
     case notificationRemoved = "notification_removed"
     case callEvent = "call_event"
     case callAction = "call_action"
+    case makeCall = "make_call"
     case audioControl = "audio_control"
     case smsHistory = "sms_history"
     case smsReceived = "sms_received"
     case requestSmsHistory = "request_sms_history"
+    case contactsSync = "contacts_sync"
+    case requestContacts = "request_contacts"
+    case photosList = "photos_list"
+    case requestPhotos = "request_photos"
+    case requestFullPhoto = "request_full_photo"
+    case photoFull = "photo_full"
+    case clipboardUpdate = "clipboard_update"
+    case ringPhone = "ring_phone"
+    case mediaControl = "media_control"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -27,15 +37,11 @@ public struct PairRequestPayload: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case deviceName = "device_name"
         case deviceId = "device_id"
-        case pin
-        case token
+        case pin, token
     }
 
     public init(deviceName: String, deviceId: String, pin: String, token: String? = nil) {
-        self.deviceName = deviceName
-        self.deviceId = deviceId
-        self.pin = pin
-        self.token = token
+        self.deviceName = deviceName; self.deviceId = deviceId; self.pin = pin; self.token = token
     }
 }
 
@@ -45,15 +51,11 @@ public struct PairAckPayload: Codable, Sendable, Equatable {
     public let macName: String
 
     enum CodingKeys: String, CodingKey {
-        case accepted
-        case sessionToken = "session_token"
-        case macName = "mac_name"
+        case accepted, sessionToken = "session_token", macName = "mac_name"
     }
 
     public init(accepted: Bool, sessionToken: String?, macName: String) {
-        self.accepted = accepted
-        self.sessionToken = sessionToken
-        self.macName = macName
+        self.accepted = accepted; self.sessionToken = sessionToken; self.macName = macName
     }
 }
 
@@ -63,25 +65,16 @@ public struct DeviceStatusPayload: Codable, Sendable, Equatable {
     public let isCharging: Bool
 
     enum CodingKeys: String, CodingKey {
-        case deviceName = "device_name"
-        case batteryLevel = "battery_level"
-        case isCharging = "is_charging"
+        case deviceName = "device_name", batteryLevel = "battery_level", isCharging = "is_charging"
     }
 
     public init(deviceName: String, batteryLevel: Int, isCharging: Bool) {
-        self.deviceName = deviceName
-        self.batteryLevel = batteryLevel
-        self.isCharging = isCharging
+        self.deviceName = deviceName; self.batteryLevel = batteryLevel; self.isCharging = isCharging
     }
 }
 
 public enum NotificationCategory: String, Codable, Sendable {
-    case message
-    case call
-    case email
-    case social
-    case other
-
+    case message, call, email, social, other
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = NotificationCategory(rawValue: raw) ?? .other
@@ -98,48 +91,21 @@ public struct NotificationPayload: Codable, Sendable, Equatable {
     public let phoneNumber: String?
 
     enum CodingKeys: String, CodingKey {
-        case id
-        case packageName = "package_name"
-        case appName = "app_name"
-        case title
-        case text
-        case category
-        case phoneNumber = "phone_number"
+        case id, packageName = "package_name", appName = "app_name", title, text, category, phoneNumber = "phone_number"
     }
 
-    public init(
-        id: String,
-        packageName: String,
-        appName: String,
-        title: String,
-        text: String,
-        category: NotificationCategory = .other,
-        phoneNumber: String? = nil
-    ) {
-        self.id = id
-        self.packageName = packageName
-        self.appName = appName
-        self.title = title
-        self.text = text
-        self.category = category
-        self.phoneNumber = phoneNumber
+    public init(id: String, packageName: String, appName: String, title: String, text: String, category: NotificationCategory = .other, phoneNumber: String? = nil) {
+        self.id = id; self.packageName = packageName; self.appName = appName; self.title = title; self.text = text; self.category = category; self.phoneNumber = phoneNumber
     }
 }
 
 public struct NotificationRemovedPayload: Codable, Sendable, Equatable {
     public let id: String
-
-    public init(id: String) {
-        self.id = id
-    }
+    public init(id: String) { self.id = id }
 }
 
 public enum CallState: String, Codable, Sendable {
-    case ringing
-    case offhook
-    case idle
-    case missed
-
+    case ringing, offhook, idle, missed
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = CallState(rawValue: raw) ?? .idle
@@ -153,41 +119,30 @@ public struct CallEventPayload: Codable, Sendable, Equatable {
     public let contactName: String?
 
     enum CodingKeys: String, CodingKey {
-        case callId = "call_id"
-        case state
-        case phoneNumber = "phone_number"
-        case contactName = "contact_name"
+        case callId = "call_id", state, phoneNumber = "phone_number", contactName = "contact_name"
     }
 
     public init(callId: String, state: CallState, phoneNumber: String, contactName: String?) {
-        self.callId = callId
-        self.state = state
-        self.phoneNumber = phoneNumber
-        self.contactName = contactName
+        self.callId = callId; self.state = state; self.phoneNumber = phoneNumber; self.contactName = contactName
     }
 }
 
 public struct CallActionPayload: Codable, Sendable, Equatable {
     public let callId: String
     public let action: String
+    enum CodingKeys: String, CodingKey { case callId = "call_id", action }
+    public init(callId: String, action: String) { self.callId = callId; self.action = action }
+}
 
-    enum CodingKeys: String, CodingKey {
-        case callId = "call_id"
-        case action
-    }
-
-    public init(callId: String, action: String) {
-        self.callId = callId
-        self.action = action
-    }
+public struct MakeCallPayload: Codable, Sendable, Equatable {
+    public let phoneNumber: String
+    enum CodingKeys: String, CodingKey { case phoneNumber = "phone_number" }
+    public init(phoneNumber: String) { self.phoneNumber = phoneNumber }
 }
 
 public struct AudioControlPayload: Codable, Sendable, Equatable {
     public let enabled: Bool
-
-    public init(enabled: Bool) {
-        self.enabled = enabled
-    }
+    public init(enabled: Bool) { self.enabled = enabled }
 }
 
 public struct SmsItemPayload: Codable, Sendable, Equatable, Identifiable, Hashable {
@@ -200,80 +155,115 @@ public struct SmsItemPayload: Codable, Sendable, Equatable, Identifiable, Hashab
     public let isOutgoing: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id
-        case threadId = "thread_id"
-        case phoneNumber = "phone_number"
-        case contactName = "contact_name"
-        case body
-        case dateMs = "date_ms"
-        case isOutgoing = "is_outgoing"
+        case id, threadId = "thread_id", phoneNumber = "phone_number", contactName = "contact_name", body, dateMs = "date_ms", isOutgoing = "is_outgoing"
     }
 
-    public var date: Date {
-        Date(timeIntervalSince1970: TimeInterval(dateMs) / 1000.0)
-    }
-
+    public var date: Date { Date(timeIntervalSince1970: TimeInterval(dateMs) / 1000.0) }
     public var displaySender: String {
         if let name = contactName, !name.isEmpty { return name }
         return phoneNumber
     }
 
-    public init(
-        id: String,
-        threadId: String,
-        phoneNumber: String,
-        contactName: String?,
-        body: String,
-        dateMs: Int64,
-        isOutgoing: Bool
-    ) {
-        self.id = id
-        self.threadId = threadId
-        self.phoneNumber = phoneNumber
-        self.contactName = contactName
-        self.body = body
-        self.dateMs = dateMs
-        self.isOutgoing = isOutgoing
+    public init(id: String, threadId: String, phoneNumber: String, contactName: String?, body: String, dateMs: Int64, isOutgoing: Bool) {
+        self.id = id; self.threadId = threadId; self.phoneNumber = phoneNumber; self.contactName = contactName; self.body = body; self.dateMs = dateMs; self.isOutgoing = isOutgoing
     }
 }
 
 public struct SmsHistoryPayload: Codable, Sendable, Equatable {
     public let messages: [SmsItemPayload]
-
-    public init(messages: [SmsItemPayload]) {
-        self.messages = messages
-    }
+    public init(messages: [SmsItemPayload]) { self.messages = messages }
 }
 
 public struct RequestSmsHistoryPayload: Codable, Sendable, Equatable {
     public let limit: Int
+    public init(limit: Int = 200) { self.limit = limit }
+}
 
-    public init(limit: Int = 200) {
-        self.limit = limit
+public struct ContactItem: Codable, Sendable, Equatable, Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let phoneNumber: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, phoneNumber = "phone_number"
     }
+
+    public init(id: String, name: String, phoneNumber: String) {
+        self.id = id; self.name = name; self.phoneNumber = phoneNumber
+    }
+}
+
+public struct ContactsSyncPayload: Codable, Sendable, Equatable {
+    public let contacts: [ContactItem]
+    public init(contacts: [ContactItem]) { self.contacts = contacts }
+}
+
+public struct PhotoThumbItem: Codable, Sendable, Equatable, Identifiable, Hashable {
+    public let id: String
+    public let displayName: String
+    public let dateMs: Int64
+    public let thumbnailBase64: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, displayName = "display_name", dateMs = "date_ms", thumbnailBase64 = "thumbnail_base64"
+    }
+
+    public init(id: String, displayName: String, dateMs: Int64, thumbnailBase64: String) {
+        self.id = id; self.displayName = displayName; self.dateMs = dateMs; self.thumbnailBase64 = thumbnailBase64
+    }
+}
+
+public struct PhotosListPayload: Codable, Sendable, Equatable {
+    public let photos: [PhotoThumbItem]
+    public init(photos: [PhotoThumbItem]) { self.photos = photos }
+}
+
+public struct RequestPhotosPayload: Codable, Sendable, Equatable {
+    public let limit: Int
+    public init(limit: Int = 48) { self.limit = limit }
+}
+
+public struct RequestFullPhotoPayload: Codable, Sendable, Equatable {
+    public let photoId: String
+    enum CodingKeys: String, CodingKey { case photoId = "photo_id" }
+    public init(photoId: String) { self.photoId = photoId }
+}
+
+public struct PhotoFullPayload: Codable, Sendable, Equatable {
+    public let photoId: String
+    public let displayName: String
+    public let imageBase64: String
+
+    enum CodingKeys: String, CodingKey {
+        case photoId = "photo_id", displayName = "display_name", imageBase64 = "image_base64"
+    }
+}
+
+public struct ClipboardPayload: Codable, Sendable, Equatable {
+    public let text: String
+    public init(text: String) { self.text = text }
+}
+
+public struct RingPhonePayload: Codable, Sendable, Equatable {
+    public let active: Bool
+    public init(active: Bool) { self.active = active }
+}
+
+public struct MediaControlPayload: Codable, Sendable, Equatable {
+    public let action: String // "play_pause", "next", "prev", "vol_up", "vol_down"
+    public init(action: String) { self.action = action }
 }
 
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
-
-    public init(id: String) {
-        self.id = id
-    }
+    public init(id: String) { self.id = id }
 }
 
 public struct SendSmsPayload: Codable, Sendable, Equatable {
     public let phoneNumber: String
     public let message: String
-
-    enum CodingKeys: String, CodingKey {
-        case phoneNumber = "phone_number"
-        case message
-    }
-
-    public init(phoneNumber: String, message: String) {
-        self.phoneNumber = phoneNumber
-        self.message = message
-    }
+    enum CodingKeys: String, CodingKey { case phoneNumber = "phone_number", message }
+    public init(phoneNumber: String, message: String) { self.phoneNumber = phoneNumber; self.message = message }
 }
 
 public struct EmptyPayload: Codable, Sendable, Equatable {
@@ -286,9 +276,7 @@ public struct WireEnvelope<T: Codable & Sendable>: Codable, Sendable {
     public let payload: T
 
     public init(type: WireMessageType, timestamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000), payload: T) {
-        self.type = type
-        self.timestamp = timestamp
-        self.payload = payload
+        self.type = type; self.timestamp = timestamp; self.payload = payload
     }
 }
 
@@ -300,6 +288,10 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case callEvent(timestamp: Int64, payload: CallEventPayload)
     case smsHistory(timestamp: Int64, payload: SmsHistoryPayload)
     case smsReceived(timestamp: Int64, payload: SmsItemPayload)
+    case contactsSync(timestamp: Int64, payload: ContactsSyncPayload)
+    case photosList(timestamp: Int64, payload: PhotosListPayload)
+    case photoFull(timestamp: Int64, payload: PhotoFullPayload)
+    case clipboardUpdate(timestamp: Int64, payload: ClipboardPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -341,6 +333,18 @@ public enum WireCodec {
         case .smsReceived:
             let env = try decoder.decode(WireEnvelope<SmsItemPayload>.self, from: lineData)
             return .smsReceived(timestamp: env.timestamp, payload: env.payload)
+        case .contactsSync:
+            let env = try decoder.decode(WireEnvelope<ContactsSyncPayload>.self, from: lineData)
+            return .contactsSync(timestamp: env.timestamp, payload: env.payload)
+        case .photosList:
+            let env = try decoder.decode(WireEnvelope<PhotosListPayload>.self, from: lineData)
+            return .photosList(timestamp: env.timestamp, payload: env.payload)
+        case .photoFull:
+            let env = try decoder.decode(WireEnvelope<PhotoFullPayload>.self, from: lineData)
+            return .photoFull(timestamp: env.timestamp, payload: env.payload)
+        case .clipboardUpdate:
+            let env = try decoder.decode(WireEnvelope<ClipboardPayload>.self, from: lineData)
+            return .clipboardUpdate(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:
@@ -350,7 +354,7 @@ public enum WireCodec {
 
     public static func encodeLine<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) throws -> Data {
         var data = try JSONEncoder().encode(envelope)
-        data.append(0x0A) // '\n'
+        data.append(0x0A)
         return data
     }
 }
@@ -366,12 +370,8 @@ public struct PhoneNotification: Identifiable, Hashable, Sendable {
     public let receivedAt: Date
 
     public init(payload: NotificationPayload, timestampMs: Int64) {
-        self.id = payload.id
-        self.packageName = payload.packageName
-        self.appName = payload.appName
-        self.title = payload.title
-        self.text = payload.text
-        self.category = payload.category
+        self.id = payload.id; self.packageName = payload.packageName; self.appName = payload.appName
+        self.title = payload.title; self.text = payload.text; self.category = payload.category
         self.phoneNumber = payload.phoneNumber
         self.receivedAt = Date(timeIntervalSince1970: TimeInterval(timestampMs) / 1000.0)
     }
@@ -385,17 +385,26 @@ public struct PhoneCallEvent: Identifiable, Hashable, Sendable {
     public let timestamp: Date
 
     public var displayCaller: String {
-        if let name = contactName, !name.isEmpty {
-            return name
-        }
+        if let name = contactName, !name.isEmpty { return name }
         return phoneNumber.isEmpty ? "Unknown Caller" : phoneNumber
     }
 
     public init(payload: CallEventPayload, timestampMs: Int64) {
-        self.id = payload.callId
-        self.state = payload.state
-        self.phoneNumber = payload.phoneNumber
-        self.contactName = payload.contactName
+        self.id = payload.callId; self.state = payload.state
+        self.phoneNumber = payload.phoneNumber; self.contactName = payload.contactName
         self.timestamp = Date(timeIntervalSince1970: TimeInterval(timestampMs) / 1000.0)
+    }
+}
+
+public struct SharedFileItem: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let fileName: String
+    public let fileSize: Int64
+    public let localPath: String
+    public let isOutgoing: Bool
+    public let timestamp: Date
+
+    public init(id: String = UUID().uuidString, fileName: String, fileSize: Int64, localPath: String, isOutgoing: Bool, timestamp: Date = Date()) {
+        self.id = id; self.fileName = fileName; self.fileSize = fileSize; self.localPath = localPath; self.isOutgoing = isOutgoing; self.timestamp = timestamp
     }
 }

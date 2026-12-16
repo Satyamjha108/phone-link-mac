@@ -8,8 +8,9 @@ struct PhoneLinkMacApp: App {
     var body: some Scene {
         WindowGroup("Phone Link for Mac") {
             ContentView(store: store)
-                .frame(minWidth: 760, minHeight: 520)
+                .frame(minWidth: 900, minHeight: 620)
         }
+        .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
             MenuBarView(store: store)

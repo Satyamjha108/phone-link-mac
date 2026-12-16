@@ -94,8 +94,36 @@ object Protocol {
         return envelope("sms_history", payload)
     }
 
-    fun smsReceived(record: SmsRecord): String {
-        return envelope("sms_received", record.toJson())
+    fun smsReceived(record: SmsRecord): String = envelope("sms_received", record.toJson())
+
+    fun contactsSync(contacts: List<Triple<String, String, String>>): String {
+        val arr = JSONArray()
+        contacts.forEach { (id, name, phone) ->
+            arr.put(JSONObject().apply {
+                put("id", id)
+                put("name", name)
+                put("phone_number", phone)
+            })
+        }
+        return envelope("contacts_sync", JSONObject().apply { put("contacts", arr) })
+    }
+
+    fun photosList(items: List<JSONObject>): String {
+        val arr = JSONArray()
+        items.forEach { arr.put(it) }
+        return envelope("photos_list", JSONObject().apply { put("photos", arr) })
+    }
+
+    fun photoFull(photoId: String, displayName: String, imageBase64: String): String {
+        return envelope("photo_full", JSONObject().apply {
+            put("photo_id", photoId)
+            put("display_name", displayName)
+            put("image_base64", imageBase64)
+        })
+    }
+
+    fun clipboardUpdate(text: String): String {
+        return envelope("clipboard_update", JSONObject().apply { put("text", text) })
     }
 
     fun ping(): String = envelope("ping", JSONObject())
