@@ -50,6 +50,8 @@ cat > "$APP_DIR/Contents/Info.plist" << 'PLIST'
     <string>Phone Link for Mac uses your local Wi-Fi network to receive notifications and calls from your Android phone.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Phone Link for Mac uses your microphone so you can talk on phone calls from your Mac.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Phone Link for Mac checks Bluetooth connection status for your paired Android phone.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_phonelink._tcp</string>
