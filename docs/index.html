@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android</title>
+  <meta name="description" content="Connect your Android phone to your Mac over local Wi-Fi with zero cloud servers. Mirror notifications, cast &amp; control your Android screen at 22 FPS, answer/place calls with Mac mic &amp; speakers, sync SMS, photos, and explore phone files." />
+  <meta name="keywords" content="phone link for mac, microsoft phone link alternative macos, connect android to mac over wifi, android screen mirroring macos, kde connect alternative mac, swiftui android continuity" />
+  <meta name="author" content="Satyam Kumar" />
+  <link rel="canonical" href="https://satyamjha108.github.io/phone-link-mac/" />
+  <link rel="icon" type="image/png" href="./assets/AppIcon-1024.png" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+  <meta property="og:description" content="100% local Wi-Fi Android-to-macOS continuity suite: notifications, 22 FPS screen mirroring + touch control, two-way call audio, SMS inbox, gallery photos, and file explorer." />
+  <meta property="og:url" content="https://satyamjha108.github.io/phone-link-mac/" />
+  <meta property="og:image" content="https://satyamjha108.github.io/phone-link-mac/assets/screenshot-macos.jpg" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+  <meta name="twitter:description" content="Connect Android to Mac over local Wi-Fi. Screen mirroring, calls, SMS inbox, notifications, and file explorer in SwiftUI &amp; Kotlin." />
+  <meta name="twitter:image" content="https://satyamjha108.github.io/phone-link-mac/assets/screenshot-macos.jpg" />
+
+  <!-- JSON-LD Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Phone Link for Mac",
+    "operatingSystem": "macOS 14+, Android 8+",
+    "applicationCategory": "UtilitiesApplication",
+    "softwareVersion": "2.2.0",
+    "author": {
+      "@type": "Person",
+      "name": "Satyam Kumar",
+      "url": "https://satyamjha108.github.io/"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "downloadUrl": "https://github.com/Satyamjha108/phone-link-mac/releases/latest",
+    "url": "https://satyamjha108.github.io/phone-link-mac/",
+    "screenshot": "https://satyamjha108.github.io/phone-link-mac/assets/screenshot-macos.jpg"
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-0: #080d1a;
+      --bg-1: #13102b;
+      --bg-2: #091926;
+      --glass: rgba(20, 30, 54, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --indigo: #6366f1;
+      --mint: #2dd4bf;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.18), transparent 40%),
+                  radial-gradient(circle at 85% 20%, rgba(99, 102, 241, 0.22), transparent 42%),
+                  linear-gradient(135deg, var(--bg-0), var(--bg-1), var(--bg-2));
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.05rem; text-decoration: none; color: var(--text); }
+    .brand img { width: 36px; height: 36px; border-radius: 9px; }
+    .nav-links { display: flex; gap: 20px; align-items: center; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.92rem; transition: color 0.15s; }
+    .nav-links a:hover { color: var(--cyan); }
+
+    .hero { text-align: center; padding: 52px 0 40px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px); font-size: 0.82rem; color: var(--cyan);
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      font-weight: 800; letter-spacing: -0.03em; line-height: 1.12;
+      margin-bottom: 18px;
+    }
+    .gradient-text {
+      background: linear-gradient(90deg, var(--cyan), var(--mint), #a78bfa);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .subtitle {
+      max-width: 720px; margin: 0 auto 30px;
+      color: var(--muted); font-size: 1.1rem;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 42px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 0.95rem;
+      text-decoration: none; transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff; box-shadow: 0 10px 28px rgba(14, 165, 233, 0.3);
+    }
+    .btn-secondary {
+      background: var(--glass); color: var(--text);
+      border: 1px solid var(--glass-border); backdrop-filter: blur(14px);
+    }
+
+    .showcase {
+      display: grid; grid-template-columns: 2.3fr 1fr; gap: 22px; align-items: center;
+      margin-bottom: 72px;
+    }
+    .glass-card {
+      background: var(--glass); border: 1px solid var(--glass-border);
+      border-radius: 18px; padding: 20px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+    .showcase img { width: 100%; height: auto; border-radius: 12px; display: block; }
+    .caption { margin-top: 10px; font-size: 0.85rem; color: var(--muted); text-align: center; }
+
+    .section-title { font-size: 1.85rem; font-weight: 700; margin-bottom: 10px; text-align: center; }
+    .section-sub { color: var(--muted); text-align: center; max-width: 640px; margin: 0 auto 36px; }
+
+    .grid-3 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px; margin-bottom: 72px;
+    }
+    .feature-card h3 { font-size: 1.08rem; margin-bottom: 8px; color: var(--cyan); }
+    .feature-card p { font-size: 0.92rem; color: var(--muted); }
+
+    .ports-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px; margin-bottom: 72px;
+    }
+    .port-badge {
+      display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem; padding: 4px 10px; border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan); margin-bottom: 10px;
+    }
+    .ports-grid h4 { margin-bottom: 6px; font-size: 1rem; }
+    .ports-grid p { font-size: 0.88rem; color: var(--muted); }
+
+    footer {
+      border-top: 1px solid var(--glass-border);
+      padding: 28px 0 42px; text-align: center; color: var(--muted); font-size: 0.88rem;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+
+    @media (max-width: 820px) {
+      .showcase { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <a class="brand" href="./">
+        <img src="./assets/AppIcon-1024.png" alt="Phone Link for Mac Icon" />
+        <span>Phone Link for Mac</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
+        <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">Downloads</a>
+        <a href="https://github.com/Satyamjha108/phone-link-mac">GitHub ↗</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="pill">v2.2.0 • 100% Local Wi-Fi • Zero Cloud • MIT Open Source</div>
+      <h1>The Native <span class="gradient-text">Phone Link</span><br />Alternative for macOS &amp; Android</h1>
+      <p class="subtitle">
+        Connect your Android phone to your Mac over local Wi-Fi. Mirror real-time notifications, cast &amp; control your screen at 22 FPS, answer calls using your Mac mic &amp; speakers, sync SMS &amp; photos, and browse phone files — without ADB or cloud servers.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">⬇ Download DMG (macOS 14+)</a>
+        <a class="btn btn-primary" href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">⬇ Download APK (Android 8+)</a>
+        <a class="btn btn-secondary" href="https://github.com/Satyamjha108/phone-link-mac">View on GitHub ↗</a>
+      </div>
+
+      <div class="showcase">
+        <div class="glass-card">
+          <img src="./assets/screenshot-macos.jpg" alt="Phone Link for Mac Liquid Glass macOS Dashboard" />
+          <p class="caption">macOS Liquid Glass Dashboard — SwiftUI + Network.framework</p>
+        </div>
+        <div class="glass-card">
+          <img src="./assets/screenshot-android.png" alt="Phone Link Companion Android App" />
+          <p class="caption">Android Companion (v2.2 Pro) — Kotlin</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 class="section-title">Everything You Need Across Mac &amp; Android</h2>
+      <p class="section-sub">Built from scratch with native SwiftUI and Kotlin so your phone stays on its charger while you stay in flow on your Mac.</p>
+      <div class="grid-3">
+        <div class="glass-card feature-card">
+          <h3>Live Notifications &amp; Privacy Lock</h3>
+          <p>Mirror WhatsApp, Google Messages, Gmail, and all Android alerts to macOS Notification Center and Menu Bar. Toggle Privacy Lock to blur previews during screen shares.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <h3>22 FPS Screen Mirroring &amp; Touch</h3>
+          <p>Cast your Android screen via <code>MediaProjection</code> and click, swipe, or trigger Back / Home / Recents directly from your Mac using <code>AccessibilityService</code>.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <h3>Dialer &amp; Two-Way Call Audio</h3>
+          <p>Place calls from Mac via <code>TelecomManager.placeCall</code>, Answer/Decline/Mute/End calls, and talk through your Mac microphone and speakers via <code>AVAudioEngine</code>.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <h3>SMS &amp; Google Messages Inbox</h3>
+          <p>Browse full two-pane SMS conversation threads with contact name lookup, receive incoming texts in real time, and reply directly from macOS.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <h3>Full Phone File Explorer</h3>
+          <p>Navigate Android internal storage (<code>Downloads</code>, <code>DCIM</code>, <code>Documents</code>), download files to <code>~/Downloads/PhoneLink/</code>, or drag-and-drop upload files to your phone.</p>
+        </div>
+        <div class="glass-card feature-card">
+          <h3>Photos, Clipboard &amp; Find Phone</h3>
+          <p>Sync Gallery / Google Photos thumbnails, share clipboard text across devices, ring your phone loudly on silent, and control media playback.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2 class="section-title">4-Port Local TCP Architecture</h2>
+      <p class="section-sub">Zero cloud relays, zero third-party servers. Discovered automatically on your LAN via Bonjour (<code>_phonelink._tcp.</code>) with 6-digit PIN + session token authentication.</p>
+      <div class="ports-grid">
+        <div class="glass-card">
+          <span class="port-badge">TCP 48721</span>
+          <h4>Control &amp; Messaging</h4>
+          <p>Newline-delimited JSON for pairing, notifications, SMS sync, contacts, clipboard, dialer commands, and remote touch events.</p>
+        </div>
+        <div class="glass-card">
+          <span class="port-badge">TCP 48722</span>
+          <h4>Call Audio Stream</h4>
+          <p>Full-duplex 16 kHz, 16-bit mono PCM stream bridging macOS <code>AVAudioEngine</code> and Android <code>AudioRecord</code> / <code>AudioTrack</code>.</p>
+        </div>
+        <div class="glass-card">
+          <span class="port-badge">TCP 48723</span>
+          <h4>File &amp; Photo Transfer</h4>
+          <p>High-speed binary TCP socket for File Explorer downloads, drag-and-drop uploads, and full-resolution photo transfers.</p>
+        </div>
+        <div class="glass-card">
+          <span class="port-badge">TCP 48724</span>
+          <h4>Screen Mirror Stream</h4>
+          <p>Low-latency <code>TCP_NODELAY</code> length-prefixed JPEG frame stream from Android <code>MediaProjection</code> at ~22 FPS.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p>Built by <strong>Satyam Kumar</strong> · MIT License · <a href="https://github.com/Satyamjha108/phone-link-mac">GitHub Repository</a> · <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">Releases</a> · <a href="https://satyamjha108.github.io/">Portfolio</a></p>
+    </footer>
+  </div>
+</body>
+</html>
