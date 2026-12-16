@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.database.Cursor
 import android.net.Uri
 import android.os.BatteryManager
@@ -19,6 +20,8 @@ import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import java.util.UUID
 
 class PhoneLinkForegroundService : Service() {
@@ -110,9 +113,35 @@ class PhoneLinkForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(1001, buildNotification("Phone Link is running"))
-        registerReceiver(phoneStateReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED))
-        registerReceiver(smsReceiver, IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION))
+        val notification = buildNotification("Phone Link is running")
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    1001,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(1001, notification)
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                phoneStateReceiver,
+                IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                smsReceiver,
+                IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+        }
         handler.post(statusRunnable)
     }
 
@@ -135,11 +164,13 @@ class PhoneLinkForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun sendBatteryStatus() {
-        val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val isCharging = bm.isCharging
-        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-        PhoneLinkClient.sendJsonLine(Protocol.deviceStatus(deviceName, level, isCharging))
+        runCatching {
+            val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+            val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val isCharging = bm.isCharging
+            val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+            PhoneLinkClient.sendJsonLine(Protocol.deviceStatus(deviceName, level, isCharging))
+        }
     }
 
     private fun resolveContactName(phoneNumber: String): String? {
@@ -176,7 +207,7 @@ class PhoneLinkForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Phone Link for Mac")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .build()
     }

@@ -20,6 +20,7 @@ BIN_PATH="$(env CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache HOME=/tmp/swift-
 rm -rf "$APP_DIR" "$DMG_STAGING" "$DMG_PATH"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PhoneLinkMac"
+cp "$ROOT_DIR/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
 cat > "$APP_DIR/Contents/Info.plist" << 'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -30,6 +31,8 @@ cat > "$APP_DIR/Contents/Info.plist" << 'PLIST'
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>PhoneLinkMac</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.phonelink.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>
