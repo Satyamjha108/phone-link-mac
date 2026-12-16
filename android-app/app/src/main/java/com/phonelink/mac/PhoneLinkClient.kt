@@ -1,7 +1,9 @@
 package com.phonelink.mac
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.util.Log
 import org.json.JSONObject
@@ -26,6 +28,7 @@ object PhoneLinkClient {
 
     private var socket: Socket? = null
     private var writer: BufferedWriter? = null
+    private var currentHost: String = ""
 
     var onStatusChanged: ((String) -> Unit)? = null
     var onDismissNotificationRequested: ((String) -> Unit)? = null
@@ -34,6 +37,7 @@ object PhoneLinkClient {
 
     fun connect(context: Context, host: String, port: Int, pin: String) {
         disconnect()
+        currentHost = host
         running.set(true)
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -64,6 +68,7 @@ object PhoneLinkClient {
                     Log.w(TAG, "Connection error: ${e.message}")
                 } finally {
                     connected.set(false)
+                    CallAudioStreamer.stop()
                     closeSocket()
                     notifyStatus("Disconnected")
                 }
@@ -82,6 +87,7 @@ object PhoneLinkClient {
     fun disconnect() {
         running.set(false)
         connected.set(false)
+        CallAudioStreamer.stop()
         closeSocket()
         notifyStatus("Disconnected")
     }
@@ -122,10 +128,36 @@ object PhoneLinkClient {
                     }
                     connected.set(true)
                     notifyStatus("Connected to $macName")
+                    // Push initial SMS inbox on connect
+                    sendExecutor.execute {
+                        val history = SmsRepository.readRecentSms(context, 200)
+                        if (history.isNotEmpty()) {
+                            sendRaw(Protocol.smsHistory(history))
+                        }
+                    }
                 } else {
                     connected.set(false)
                     running.set(false)
                     notifyStatus("Pairing rejected (check PIN)")
+                }
+            }
+            "request_sms_history" -> {
+                val limit = payload.optInt("limit", 200)
+                sendExecutor.execute {
+                    val history = SmsRepository.readRecentSms(context, limit)
+                    sendRaw(Protocol.smsHistory(history))
+                }
+            }
+            "call_action" -> {
+                val action = payload.optString("action")
+                handleCallAction(context, action)
+            }
+            "audio_control" -> {
+                val enabled = payload.optBoolean("enabled", false)
+                if (enabled && currentHost.isNotEmpty()) {
+                    CallAudioStreamer.start(context, currentHost)
+                } else {
+                    CallAudioStreamer.stop()
                 }
             }
             "dismiss_notification" -> {
@@ -141,6 +173,26 @@ object PhoneLinkClient {
                     sendSms(context, number, message)
                 }
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleCallAction(context: Context, action: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return
+        try {
+            when (action) {
+                "answer" -> {
+                    @Suppress("DEPRECATION")
+                    telecom.acceptRingingCall()
+                }
+                "reject", "end" -> {
+                    @Suppress("DEPRECATION")
+                    telecom.endCall()
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Call action '$action' failed: ${e.message}")
         }
     }
 

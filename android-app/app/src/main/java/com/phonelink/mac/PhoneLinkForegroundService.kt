@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.ContactsContract
+import android.provider.Telephony
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import java.util.UUID
@@ -84,11 +85,34 @@ class PhoneLinkForegroundService : Service() {
         }
     }
 
+    private val smsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+            val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+            if (messages.isNullOrEmpty()) return
+            val sender = messages[0].originatingAddress.orEmpty()
+            val body = messages.joinToString("") { it.messageBody.orEmpty() }
+            if (sender.isEmpty() || body.isEmpty()) return
+            val contact = resolveContactName(sender)
+            val record = SmsRecord(
+                id = UUID.randomUUID().toString(),
+                threadId = sender,
+                phoneNumber = sender,
+                contactName = contact,
+                body = body,
+                dateMs = System.currentTimeMillis(),
+                isOutgoing = false
+            )
+            PhoneLinkClient.sendJsonLine(Protocol.smsReceived(record))
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(1001, buildNotification("Phone Link is running"))
         registerReceiver(phoneStateReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED))
+        registerReceiver(smsReceiver, IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION))
         handler.post(statusRunnable)
     }
 
@@ -103,6 +127,7 @@ class PhoneLinkForegroundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(statusRunnable)
         runCatching { unregisterReceiver(phoneStateReceiver) }
+        runCatching { unregisterReceiver(smsReceiver) }
         PhoneLinkClient.disconnect()
         super.onDestroy()
     }

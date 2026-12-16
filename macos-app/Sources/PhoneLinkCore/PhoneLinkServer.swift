@@ -97,6 +97,21 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendCallAction(callId: String, action: String) {
+        let env = WireEnvelope(type: .callAction, payload: CallActionPayload(callId: callId, action: action))
+        send(env)
+    }
+
+    public func sendAudioControl(enabled: Bool) {
+        let env = WireEnvelope(type: .audioControl, payload: AudioControlPayload(enabled: enabled))
+        send(env)
+    }
+
+    public func requestSmsHistory(limit: Int = 200) {
+        let env = WireEnvelope(type: .requestSmsHistory, payload: RequestSmsHistoryPayload(limit: limit))
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard let conn = self.activeConnection, self.isAuthenticated else { return }

@@ -1,0 +1,184 @@
+import Foundation
+import AVFoundation
+import Network
+import IOBluetooth
+
+public final class CallAudioBridge: @unchecked Sendable {
+    public static let audioPort: UInt16 = 48722
+
+    private let queue = DispatchQueue(label: "com.phonelink.mac.audio")
+    private var listener: NWListener?
+    private var connection: NWConnection?
+
+    private var engine: AVAudioEngine?
+    private var playerNode: AVAudioPlayerNode?
+    private var converterToWire: AVAudioConverter?
+    private var isRunning = false
+    public var isMicMuted = false
+
+    private let wireFormat = AVAudioFormat(
+        commonFormat: .pcmFormatInt16,
+        sampleRate: 16_000,
+        channels: 1,
+        interleaved: true
+    )!
+
+    public init() {}
+
+    public func start() {
+        queue.async { [weak self] in
+            guard let self, !self.isRunning else { return }
+            self.isRunning = true
+            self.startListener()
+            self.startAudioEngine()
+        }
+    }
+
+    public func stop() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.isRunning = false
+            self.connection?.cancel()
+            self.connection = nil
+            self.listener?.cancel()
+            self.listener = nil
+            self.engine?.inputNode.removeTap(onBus: 0)
+            self.playerNode?.stop()
+            self.engine?.stop()
+            self.engine = nil
+            self.playerNode = nil
+            self.converterToWire = nil
+        }
+    }
+
+    private func startListener() {
+        do {
+            let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
+            let port = NWEndpoint.Port(rawValue: Self.audioPort)!
+            let listener = try NWListener(using: params, on: port)
+            listener.newConnectionHandler = { [weak self] conn in
+                self?.handleConnection(conn)
+            }
+            listener.start(queue: queue)
+            self.listener = listener
+        } catch {
+            // Port busy or unavailable
+        }
+    }
+
+    private func handleConnection(_ conn: NWConnection) {
+        connection?.cancel()
+        connection = conn
+        conn.stateUpdateHandler = { [weak self] state in
+            if case .ready = state {
+                self?.receiveAudioLoop(on: conn)
+            }
+        }
+        conn.start(queue: queue)
+    }
+
+    private func startAudioEngine() {
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+
+        let mainMixer = engine.mainMixerNode
+        let outputFormat = mainMixer.outputFormat(forBus: 0)
+        // Connect player using float32 format matching mixer
+        let playFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: false
+        )!
+        engine.connect(player, to: mainMixer, format: playFormat)
+
+        let inputNode = engine.inputNode
+        let inputFormat = inputNode.outputFormat(forBus: 0)
+        if inputFormat.sampleRate > 0 && inputFormat.channelCount > 0 {
+            self.converterToWire = AVAudioConverter(from: inputFormat, to: wireFormat)
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+                self?.processMicBuffer(buffer)
+            }
+        }
+
+        do {
+            try engine.start()
+            player.play()
+            self.engine = engine
+            self.playerNode = player
+        } catch {
+            _ = outputFormat
+        }
+    }
+
+    private func processMicBuffer(_ buffer: AVAudioPCMBuffer) {
+        guard isRunning, !isMicMuted, let conn = connection, let converter = converterToWire else { return }
+        let ratio = wireFormat.sampleRate / buffer.format.sampleRate
+        let outFrames = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
+        guard let outBuffer = AVAudioPCMBuffer(pcmFormat: wireFormat, frameCapacity: outFrames) else { return }
+
+        var error: NSError?
+        var consumed = false
+        converter.convert(to: outBuffer, error: &error) { _, outStatus in
+            if consumed {
+                outStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            outStatus.pointee = .haveData
+            return buffer
+        }
+
+        guard error == nil, outBuffer.frameLength > 0, let int16Ptr = outBuffer.int16ChannelData else { return }
+        let byteCount = Int(outBuffer.frameLength) * 2
+        let data = Data(bytes: int16Ptr[0], count: byteCount)
+        conn.send(content: data, completion: .contentProcessed { _ in })
+    }
+
+    private func receiveAudioLoop(on conn: NWConnection) {
+        conn.receive(minimumIncompleteLength: 320, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let data, !data.isEmpty {
+                self.playWirePCM(data)
+            }
+            if !isComplete && error == nil && self.isRunning {
+                self.receiveAudioLoop(on: conn)
+            }
+        }
+    }
+
+    private func playWirePCM(_ data: Data) {
+        guard let player = playerNode, let engine = engine, engine.isRunning else { return }
+        let sampleCount = data.count / 2
+        guard sampleCount > 0 else { return }
+        let playFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: false
+        )!
+        guard let pcmBuffer = AVAudioPCMBuffer(pcmFormat: playFormat, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let floatData = pcmBuffer.floatChannelData else { return }
+
+        pcmBuffer.frameLength = AVAudioFrameCount(sampleCount)
+        data.withUnsafeBytes { rawBuf in
+            guard let int16 = rawBuf.bindMemory(to: Int16.self).baseAddress else { return }
+            for i in 0..<sampleCount {
+                floatData[0][i] = Float(int16[i]) / 32768.0
+            }
+        }
+        player.scheduleBuffer(pcmBuffer, completionHandler: nil)
+    }
+
+    public static func connectedBluetoothPhoneName() -> String? {
+        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
+        for dev in devices where dev.isConnected() {
+            if let name = dev.name, !name.isEmpty {
+                return name
+            }
+        }
+        return nil
+    }
+}

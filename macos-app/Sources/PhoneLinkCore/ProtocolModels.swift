@@ -7,6 +7,11 @@ public enum WireMessageType: String, Codable, Sendable {
     case notification = "notification"
     case notificationRemoved = "notification_removed"
     case callEvent = "call_event"
+    case callAction = "call_action"
+    case audioControl = "audio_control"
+    case smsHistory = "sms_history"
+    case smsReceived = "sms_received"
+    case requestSmsHistory = "request_sms_history"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -162,6 +167,92 @@ public struct CallEventPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct CallActionPayload: Codable, Sendable, Equatable {
+    public let callId: String
+    public let action: String
+
+    enum CodingKeys: String, CodingKey {
+        case callId = "call_id"
+        case action
+    }
+
+    public init(callId: String, action: String) {
+        self.callId = callId
+        self.action = action
+    }
+}
+
+public struct AudioControlPayload: Codable, Sendable, Equatable {
+    public let enabled: Bool
+
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+}
+
+public struct SmsItemPayload: Codable, Sendable, Equatable, Identifiable, Hashable {
+    public let id: String
+    public let threadId: String
+    public let phoneNumber: String
+    public let contactName: String?
+    public let body: String
+    public let dateMs: Int64
+    public let isOutgoing: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case threadId = "thread_id"
+        case phoneNumber = "phone_number"
+        case contactName = "contact_name"
+        case body
+        case dateMs = "date_ms"
+        case isOutgoing = "is_outgoing"
+    }
+
+    public var date: Date {
+        Date(timeIntervalSince1970: TimeInterval(dateMs) / 1000.0)
+    }
+
+    public var displaySender: String {
+        if let name = contactName, !name.isEmpty { return name }
+        return phoneNumber
+    }
+
+    public init(
+        id: String,
+        threadId: String,
+        phoneNumber: String,
+        contactName: String?,
+        body: String,
+        dateMs: Int64,
+        isOutgoing: Bool
+    ) {
+        self.id = id
+        self.threadId = threadId
+        self.phoneNumber = phoneNumber
+        self.contactName = contactName
+        self.body = body
+        self.dateMs = dateMs
+        self.isOutgoing = isOutgoing
+    }
+}
+
+public struct SmsHistoryPayload: Codable, Sendable, Equatable {
+    public let messages: [SmsItemPayload]
+
+    public init(messages: [SmsItemPayload]) {
+        self.messages = messages
+    }
+}
+
+public struct RequestSmsHistoryPayload: Codable, Sendable, Equatable {
+    public let limit: Int
+
+    public init(limit: Int = 200) {
+        self.limit = limit
+    }
+}
+
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
 
@@ -207,6 +298,8 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case notification(timestamp: Int64, payload: NotificationPayload)
     case notificationRemoved(timestamp: Int64, payload: NotificationRemovedPayload)
     case callEvent(timestamp: Int64, payload: CallEventPayload)
+    case smsHistory(timestamp: Int64, payload: SmsHistoryPayload)
+    case smsReceived(timestamp: Int64, payload: SmsItemPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -242,6 +335,12 @@ public enum WireCodec {
         case .callEvent:
             let env = try decoder.decode(WireEnvelope<CallEventPayload>.self, from: lineData)
             return .callEvent(timestamp: env.timestamp, payload: env.payload)
+        case .smsHistory:
+            let env = try decoder.decode(WireEnvelope<SmsHistoryPayload>.self, from: lineData)
+            return .smsHistory(timestamp: env.timestamp, payload: env.payload)
+        case .smsReceived:
+            let env = try decoder.decode(WireEnvelope<SmsItemPayload>.self, from: lineData)
+            return .smsReceived(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:

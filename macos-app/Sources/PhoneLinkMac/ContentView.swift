@@ -22,7 +22,9 @@ enum DashboardTab: String, CaseIterable, Identifiable {
 final class DashboardUIState: ObservableObject {
     @Published var selectedTab: DashboardTab = .notifications
     @Published var searchText: String = ""
-    @Published var replyTargetNumber: String = ""
+    @Published var selectedThreadId: String?
+    @Published var newSmsRecipient: String = ""
+    @Published var isComposingNewSms: Bool = false
     @Published var replyMessage: String = ""
 }
 
@@ -50,9 +52,9 @@ struct ContentView: View {
 
                 switch uiState.selectedTab {
                 case .notifications:
-                    notificationsView(filterMessagesOnly: false)
+                    notificationsView
                 case .messages:
-                    notificationsView(filterMessagesOnly: true)
+                    smsInboxView
                 case .calls:
                     callsView
                 case .pair:
@@ -92,6 +94,17 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            if let bt = store.bluetoothDeviceName {
+                HStack(spacing: 4) {
+                    Image(systemName: "wave.3.right.circle.fill")
+                        .foregroundStyle(.blue)
+                    Text("BT: \(bt)")
+                        .lineLimit(1)
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
         }
         .padding([.top, .horizontal])
     }
@@ -118,9 +131,9 @@ struct ContentView: View {
                 .font(.title2)
                 .foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 2) {
-                Text(call.state == .ringing ? "Incoming Call" : "On Call")
+                Text(call.state == .ringing ? "Incoming Call" : (store.isAudioBridgeActive ? "On Call • Mac Mic & Speaker Active" : "On Call"))
                     .font(.caption.bold())
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.9))
                 Text(call.displayCaller)
                     .font(.headline)
                     .foregroundStyle(.white)
@@ -131,19 +144,46 @@ struct ContentView: View {
                 }
             }
             Spacer()
+
+            if call.state == .ringing {
+                Button("Answer") {
+                    store.answerActiveCall()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.white)
+                .foregroundStyle(.green)
+
+                Button("Decline") {
+                    store.rejectActiveCall()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            } else {
+                Button {
+                    store.toggleMicMute()
+                } label: {
+                    Label(store.isMicMuted ? "Unmute" : "Mute", systemImage: store.isMicMuted ? "mic.slash.fill" : "mic.fill")
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+
+                Button("End Call") {
+                    store.endActiveCall()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            }
         }
         .padding()
         .background(call.state == .ringing ? Color.green : Color.blue)
     }
 
-    private func notificationsView(filterMessagesOnly: Bool) -> some View {
+    private var notificationsView: some View {
         let items = store.notifications.filter { item in
-            let matchesCategory = !filterMessagesOnly || item.category == .message
-            let matchesSearch = uiState.searchText.isEmpty ||
+            uiState.searchText.isEmpty ||
                 item.title.localizedCaseInsensitiveContains(uiState.searchText) ||
                 item.text.localizedCaseInsensitiveContains(uiState.searchText) ||
                 item.appName.localizedCaseInsensitiveContains(uiState.searchText)
-            return matchesCategory && matchesSearch
         }
 
         return VStack(spacing: 0) {
@@ -158,17 +198,12 @@ struct ContentView: View {
             }
             .padding()
 
-            if filterMessagesOnly {
-                smsComposer
-                    .padding([.horizontal, .bottom])
-            }
-
             Divider()
 
             if items.isEmpty {
                 ContentUnavailableView(
-                    filterMessagesOnly ? "No Messages Yet" : "No Notifications Yet",
-                    systemImage: filterMessagesOnly ? "message" : "bell.slash",
+                    "No Notifications Yet",
+                    systemImage: "bell.slash",
                     description: Text("Notifications from your Android phone will appear here in real time.")
                 )
             } else {
@@ -195,15 +230,6 @@ struct ContentView: View {
                                 .font(.body)
                                 .foregroundStyle(.primary)
                                 .textSelection(.enabled)
-
-                            if let number = item.phoneNumber, !number.isEmpty {
-                                Button("Reply to \(number)") {
-                                    uiState.replyTargetNumber = number
-                                    uiState.selectedTab = .messages
-                                }
-                                .buttonStyle(.link)
-                                .font(.caption)
-                            }
                         }
 
                         Button {
@@ -221,19 +247,173 @@ struct ContentView: View {
         }
     }
 
-    private var smsComposer: some View {
+    private var smsInboxView: some View {
+        let threads = store.smsThreads
+        let activeThread = threads.first { $0.id == uiState.selectedThreadId } ?? threads.first
+
+        return HStack(spacing: 0) {
+            // Left pane: Conversation list
+            VStack(spacing: 0) {
+                HStack {
+                    Text("SMS Inbox")
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        store.refreshSmsInbox()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .help("Sync SMS Inbox from Phone")
+
+                    Button {
+                        uiState.isComposingNewSms = true
+                        uiState.selectedThreadId = nil
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .help("New SMS")
+                }
+                .padding(10)
+
+                Divider()
+
+                if threads.isEmpty {
+                    ContentUnavailableView(
+                        "No SMS Conversations",
+                        systemImage: "message",
+                        description: Text("Click Sync once your phone is connected.")
+                    )
+                } else {
+                    List(threads, selection: $uiState.selectedThreadId) { thread in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(thread.displayTitle)
+                                    .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                Spacer()
+                                if let last = thread.lastMessage {
+                                    Text(last.date, style: .time)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            if let last = thread.lastMessage {
+                                Text((last.isOutgoing ? "You: " : "") + last.body)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .tag(thread.id)
+                        .onTapGesture {
+                            uiState.isComposingNewSms = false
+                            uiState.selectedThreadId = thread.id
+                        }
+                    }
+                }
+            }
+            .frame(width: 240)
+
+            Divider()
+
+            // Right pane: Thread messages + reply box
+            VStack(spacing: 0) {
+                if uiState.isComposingNewSms {
+                    HStack {
+                        Text("To:")
+                            .foregroundStyle(.secondary)
+                        TextField("Phone number (e.g. +15550192834)", text: $uiState.newSmsRecipient)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    .padding()
+                    Divider()
+                    Spacer()
+                    smsReplyBar(targetNumber: uiState.newSmsRecipient)
+                } else if let thread = activeThread {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(thread.displayTitle)
+                                .font(.headline)
+                            if thread.displayTitle != thread.phoneNumber {
+                                Text(thread.phoneNumber)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .padding()
+                    Divider()
+
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 8) {
+                                ForEach(thread.messages) { msg in
+                                    HStack {
+                                        if msg.isOutgoing { Spacer(minLength: 60) }
+                                        VStack(alignment: msg.isOutgoing ? .trailing : .leading, spacing: 2) {
+                                            Text(msg.body)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(msg.isOutgoing ? Color.accentColor : Color.secondary.opacity(0.2))
+                                                .foregroundStyle(msg.isOutgoing ? .white : .primary)
+                                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                                .textSelection(.enabled)
+                                            Text(msg.date, style: .time)
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        if !msg.isOutgoing { Spacer(minLength: 60) }
+                                    }
+                                    .id(msg.id)
+                                }
+                            }
+                            .padding()
+                        }
+                        .onChange(of: thread.messages.count) { _, _ in
+                            if let lastId = thread.messages.last?.id {
+                                proxy.scrollTo(lastId, anchor: .bottom)
+                            }
+                        }
+                    }
+
+                    Divider()
+                    smsReplyBar(targetNumber: thread.phoneNumber)
+                } else {
+                    ContentUnavailableView(
+                        "Select a Conversation",
+                        systemImage: "bubble.left.and.bubble.right",
+                        description: Text("Choose a thread on the left or start a new SMS.")
+                    )
+                }
+            }
+        }
+    }
+
+    private func smsReplyBar(targetNumber: String) -> some View {
         HStack(spacing: 8) {
-            TextField("Phone number", text: $uiState.replyTargetNumber)
+            TextField("Type an SMS message...", text: $uiState.replyMessage)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 160)
-            TextField("Type an SMS reply...", text: $uiState.replyMessage)
-                .textFieldStyle(.roundedBorder)
-            Button("Send SMS") {
-                store.sendSms(to: uiState.replyTargetNumber, message: uiState.replyMessage)
-                uiState.replyMessage = ""
+                .onSubmit {
+                    sendReply(to: targetNumber)
+                }
+            Button("Send") {
+                sendReply(to: targetNumber)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(uiState.replyTargetNumber.isEmpty || uiState.replyMessage.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(targetNumber.trimmingCharacters(in: .whitespaces).isEmpty || uiState.replyMessage.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding()
+    }
+
+    private func sendReply(to number: String) {
+        let trimmed = uiState.replyMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !number.isEmpty, !trimmed.isEmpty else { return }
+        store.sendSms(to: number, message: trimmed)
+        uiState.replyMessage = ""
+        if uiState.isComposingNewSms {
+            uiState.isComposingNewSms = false
         }
     }
 

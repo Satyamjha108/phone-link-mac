@@ -1,6 +1,27 @@
 package com.phonelink.mac
 
+import org.json.JSONArray
 import org.json.JSONObject
+
+data class SmsRecord(
+    val id: String,
+    val threadId: String,
+    val phoneNumber: String,
+    val contactName: String?,
+    val body: String,
+    val dateMs: Long,
+    val isOutgoing: Boolean
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("thread_id", threadId)
+        put("phone_number", phoneNumber)
+        if (!contactName.isNullOrEmpty()) put("contact_name", contactName)
+        put("body", body)
+        put("date_ms", dateMs)
+        put("is_outgoing", isOutgoing)
+    }
+}
 
 object Protocol {
     fun envelope(type: String, payload: JSONObject): String {
@@ -64,6 +85,17 @@ object Protocol {
             if (!contactName.isNullOrEmpty()) put("contact_name", contactName)
         }
         return envelope("call_event", payload)
+    }
+
+    fun smsHistory(messages: List<SmsRecord>): String {
+        val arr = JSONArray()
+        messages.forEach { arr.put(it.toJson()) }
+        val payload = JSONObject().apply { put("messages", arr) }
+        return envelope("sms_history", payload)
+    }
+
+    fun smsReceived(record: SmsRecord): String {
+        return envelope("sms_received", record.toJson())
     }
 
     fun ping(): String = envelope("ping", JSONObject())
