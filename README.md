@@ -47,9 +47,9 @@ Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity &
 
 ## Visual Preview & Architecture
 
-<!-- TODO: Add macOS Dashboard screenshot here: ![macOS Dashboard](assets/screenshot-macos.png) -->
-<!-- TODO: Add Android Companion screenshot here: ![Android Companion](assets/screenshot-android.png) -->
-<!-- TODO: Add Screen Mirroring demo GIF here: ![Screen Mirroring Demo](assets/demo-screen-mirror.gif) -->
+| macOS Liquid Glass Dashboard | Android Companion (v2.2 Pro) |
+| :---: | :---: |
+| <img src="assets/screenshot-macos.jpg" alt="Phone Link for Mac Liquid Glass Dashboard" width="620" /> | <img src="assets/screenshot-android.png" alt="Phone Link Android Companion App" width="220" /> |
 
 ### Architecture
 
