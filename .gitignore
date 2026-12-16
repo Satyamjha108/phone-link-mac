@@ -1,0 +1,6 @@
+.DS_Store
+macos-app/.build/
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+dist/

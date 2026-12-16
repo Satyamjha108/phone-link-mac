@@ -1,0 +1,245 @@
+import Foundation
+import Network
+import Darwin
+
+public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
+    func serverDidUpdateListeningPort(_ port: UInt16)
+    func serverDidPair(deviceName: String, deviceId: String, sessionToken: String)
+    func serverDidRejectPairing(deviceName: String)
+    func serverDidDisconnect()
+    func serverDidReceiveMessage(_ message: IncomingWireMessage)
+}
+
+public final class PhoneLinkServer: @unchecked Sendable {
+    public static let defaultPort: UInt16 = 48721
+
+    private let queue = DispatchQueue(label: "com.phonelink.mac.server")
+    private var listener: NWListener?
+    private var activeConnection: NWConnection?
+    private var receiveBuffer = Data()
+    private var isAuthenticated = false
+
+    public weak var delegate: PhoneLinkServerDelegate?
+    public private(set) var currentPin: String
+    private var trustedTokens: Set<String>
+    private let defaultsKey = "com.phonelink.mac.trustedTokens"
+
+    public init() {
+        self.currentPin = Self.generatePin()
+        let saved = UserDefaults.standard.stringArray(forKey: defaultsKey) ?? []
+        self.trustedTokens = Set(saved)
+    }
+
+    public func regeneratePin() -> String {
+        let newPin = Self.generatePin()
+        queue.async {
+            self.currentPin = newPin
+        }
+        return newPin
+    }
+
+    public func start(port: UInt16 = defaultPort) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.stopInternal()
+            do {
+                let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
+                let params = NWParameters.tcp
+                params.allowLocalEndpointReuse = true
+
+                let listener = try NWListener(using: params, on: nwPort)
+                listener.service = NWListener.Service(name: Host.current().localizedName ?? "Mac", type: "_phonelink._tcp")
+
+                listener.stateUpdateHandler = { [weak self] state in
+                    guard let self else { return }
+                    if case .ready = state, let actualPort = listener.port?.rawValue {
+                        self.delegate?.serverDidUpdateListeningPort(actualPort)
+                    }
+                }
+
+                listener.newConnectionHandler = { [weak self] connection in
+                    self?.handleNewConnection(connection)
+                }
+
+                listener.start(queue: self.queue)
+                self.listener = listener
+            } catch {
+                // Retry on any available port if default port is busy
+                if port != 0 {
+                    self.start(port: 0)
+                }
+            }
+        }
+    }
+
+    public func stop() {
+        queue.async {
+            self.stopInternal()
+        }
+    }
+
+    private func stopInternal() {
+        activeConnection?.cancel()
+        activeConnection = nil
+        listener?.cancel()
+        listener = nil
+        isAuthenticated = false
+        receiveBuffer.removeAll()
+    }
+
+    public func sendDismissNotification(id: String) {
+        let env = WireEnvelope(type: .dismissNotification, payload: DismissNotificationPayload(id: id))
+        send(env)
+    }
+
+    public func sendSms(phoneNumber: String, message: String) {
+        let env = WireEnvelope(type: .sendSms, payload: SendSmsPayload(phoneNumber: phoneNumber, message: message))
+        send(env)
+    }
+
+    private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
+        queue.async {
+            guard let conn = self.activeConnection, self.isAuthenticated else { return }
+            self.sendRaw(envelope, on: conn)
+        }
+    }
+
+    private func sendRaw<T: Codable & Sendable>(_ envelope: WireEnvelope<T>, on connection: NWConnection) {
+        guard let data = try? WireCodec.encodeLine(envelope) else { return }
+        connection.send(content: data, completion: .contentProcessed { _ in })
+    }
+
+    private func handleNewConnection(_ connection: NWConnection) {
+        activeConnection?.cancel()
+        activeConnection = connection
+        isAuthenticated = false
+        receiveBuffer.removeAll()
+
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.receiveNext(on: connection)
+            case .failed, .cancelled:
+                if self.activeConnection === connection {
+                    self.activeConnection = nil
+                    self.isAuthenticated = false
+                    self.delegate?.serverDidDisconnect()
+                }
+            default:
+                break
+            }
+        }
+
+        connection.start(queue: queue)
+    }
+
+    private func receiveNext(on connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let data, !data.isEmpty {
+                self.receiveBuffer.append(data)
+                self.processBuffer(on: connection)
+            }
+            if isComplete || error != nil {
+                connection.cancel()
+                return
+            }
+            self.receiveNext(on: connection)
+        }
+    }
+
+    private func processBuffer(on connection: NWConnection) {
+        while let newlineRange = receiveBuffer.firstRange(of: Data([0x0A])) {
+            let lineData = receiveBuffer.subdata(in: 0..<newlineRange.lowerBound)
+            receiveBuffer.removeSubrange(0..<newlineRange.upperBound)
+
+            guard !lineData.isEmpty else { continue }
+            guard let message = try? WireCodec.decode(lineData: lineData) else { continue }
+
+            handleDecodedMessage(message, on: connection)
+        }
+    }
+
+    private func handleDecodedMessage(_ message: IncomingWireMessage, on connection: NWConnection) {
+        switch message {
+        case .pairRequest(_, let req):
+            let tokenValid = req.token.map { trustedTokens.contains($0) } ?? false
+            let pinValid = req.pin == currentPin
+
+            if tokenValid || pinValid {
+                let issuedToken = (tokenValid ? req.token : nil) ?? UUID().uuidString
+                trustedTokens.insert(issuedToken)
+                UserDefaults.standard.set(Array(trustedTokens), forKey: defaultsKey)
+                isAuthenticated = true
+
+                let ack = WireEnvelope(
+                    type: .pairAck,
+                    payload: PairAckPayload(
+                        accepted: true,
+                        sessionToken: issuedToken,
+                        macName: Host.current().localizedName ?? "Mac"
+                    )
+                )
+                sendRaw(ack, on: connection)
+                delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken)
+            } else {
+                let ack = WireEnvelope(
+                    type: .pairAck,
+                    payload: PairAckPayload(
+                        accepted: false,
+                        sessionToken: nil,
+                        macName: Host.current().localizedName ?? "Mac"
+                    )
+                )
+                sendRaw(ack, on: connection)
+                delegate?.serverDidRejectPairing(deviceName: req.deviceName)
+            }
+
+        case .ping:
+            let pong = WireEnvelope(type: .pong, payload: EmptyPayload())
+            sendRaw(pong, on: connection)
+
+        default:
+            guard isAuthenticated else { return }
+            delegate?.serverDidReceiveMessage(message)
+        }
+    }
+
+    public static func generatePin() -> String {
+        String(format: "%06d", Int.random(in: 0...999_999))
+    }
+
+    public static func localWiFiIPAddress() -> String {
+        var address = "127.0.0.1"
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return address }
+        defer { freeifaddrs(ifaddr) }
+
+        for ptr in sequence(first: firstAddr, next: { $0.pointee.ifa_next }) {
+            let interface = ptr.pointee
+            let addrFamily = interface.ifa_addr.pointee.sa_family
+            if addrFamily == UInt8(AF_INET) {
+                let name = String(cString: interface.ifa_name)
+                if name == "en0" || name == "en1" {
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    getnameinfo(
+                        interface.ifa_addr,
+                        socklen_t(interface.ifa_addr.pointee.sa_len),
+                        &hostname,
+                        socklen_t(hostname.count),
+                        nil,
+                        socklen_t(0),
+                        NI_NUMERICHOST
+                    )
+                    let ip = String(cString: hostname)
+                    if !ip.isEmpty && !ip.hasPrefix("127.") {
+                        address = ip
+                        if name == "en0" { break }
+                    }
+                }
+            }
+        }
+        return address
+    }
+}
