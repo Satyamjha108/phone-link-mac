@@ -1,27 +1,158 @@
-# Phone Link for Mac
+<div align="center">
+  <img src="assets/AppIcon-1024.png" alt="Phone Link for Mac Logo" width="110" />
+  <h1>Phone Link for Mac</h1>
+  <p><strong>Native Microsoft Phone Link alternative for macOS &amp; Android over local Wi-Fi</strong></p>
+  <p>Mirror Android notifications, cast &amp; control your phone screen, answer/place calls with Mac mic &amp; speakers, browse SMS &amp; Google Messages, sync Gallery photos, and explore phone files — with zero cloud servers.</p>
 
-**Admin / Author:** Satyam Kumar  
-**Latest Release:** [v2.2.0 (macOS DMG + Android APK)](https://github.com/Satyamjha108/phone-link-mac/releases/tag/v2.2.0)
+  <p>
+    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Android%208%2B-0ea5e9?style=for-the-badge" alt="Platform: macOS 14+ | Android 8+" />
+    <img src="https://img.shields.io/badge/Stack-SwiftUI%20%7C%20Kotlin-6366f1?style=for-the-badge" alt="Stack: SwiftUI | Kotlin" />
+    <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="License: MIT" />
+    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">
+      <img src="https://img.shields.io/badge/Release-v2.2.0-f59e0b?style=for-the-badge" alt="Latest Release v2.2.0" />
+    </a>
+    <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi%20%E2%80%A2%20Zero%20Cloud-14b8a6?style=for-the-badge" alt="100% Local Wi-Fi • Zero Cloud" />
+  </p>
 
-Connect your **Android phone** to your **Mac** over local Wi-Fi—with **zero cloud servers**, **zero telemetry**, and a native **macOS Liquid Glass** interface.
+  <p>
+    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"><strong>⬇ Download DMG &amp; APK (v2.2.0)</strong></a> ·
+    <a href="#quick-start--installation">Quick Start</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="docs/PROTOCOL.md">Wire Protocol</a>
+  </p>
+</div>
 
-## Features
+---
 
-- **Real-Time Notifications & Privacy Lock**: Mirror WhatsApp, Google Messages, Gmail, and all Android notifications to your Mac menu bar and dashboard; toggle **Privacy Lock** to hide previews.
-- **Android Screen Mirroring & Remote Touch Control**: Cast your live Android screen (`MediaProjection`) to Mac and click, swipe, or press **Back / Home / Recents** directly from Mac.
-- **Phone Dialer, Call Controls & Live Audio**: Dial numbers or contacts from Mac (`TelecomManager.placeCall`), **Answer / Decline / Mute / End** calls, and route two-way call audio through your Mac mic & speakers.
-- **SMS / Google Messages Inbox**: Full two-pane conversation threads with contact name resolution, real-time incoming SMS, and instant replies from Mac.
-- **Phone File Explorer**: Browse your Android storage folders (`Downloads`, `DCIM`, `Documents`, etc.) from Mac, download any file to `~/Downloads/PhoneLink/`, or drag-and-drop upload files to your phone.
-- **Phone Photos & Gallery Sync**: Browse thumbnails from your phone's Gallery / Google Photos and download full-resolution images to your Mac.
-- **Contacts, Shared Clipboard, Find My Phone & Media Remote**: Sync contacts, share clipboard text, ring your phone loudly to find it, and control media playback/volume.
+## Why Phone Link for Mac?
 
-## Downloads
+Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity & iPhone Mirroring** — but connecting an **Android phone to macOS** seamlessly over Wi-Fi has always required fragmented tools. **Phone Link for Mac** unifies everything into a native **SwiftUI Liquid Glass** macOS app and a lightweight **Kotlin** Android companion.
 
-- **macOS (`PhoneLinkMac.dmg`)**: [Download from Releases](https://github.com/Satyamjha108/phone-link-mac/releases/latest)
-- **Android (`PhoneLinkCompanion.apk`)**: [Download from Releases](https://github.com/Satyamjha108/phone-link-mac/releases/latest)
+- **100% Local-First & Private**: No cloud relays, no accounts, no telemetry. All traffic stays on your local Wi-Fi with 6-digit PIN pairing and persistent session tokens.
+- **Privacy Lock**: One-click toggle in the Mac sidebar blurs/hides notification and message previews during screen shares or meetings.
 
-## Architecture
+---
 
-- `macos-app/` — Native **Swift / SwiftUI** macOS app (`Network.framework`, `AVAudioEngine`, `UserNotifications`, `IOBluetooth`).
-- `android-app/` — Native **Kotlin** Android companion (`NotificationListenerService`, `MediaProjection`, `AccessibilityService`, `TelecomManager`, `MediaStore`, `SmsManager`).
-- `docs/PROTOCOL.md` — Local TCP wire protocol (`48721` control, `48722` audio, `48723` files, `48724` screen mirror).
+## Key Features
+
+- **Real-Time Notification Mirroring**: Mirror WhatsApp, Google Messages, Gmail, and all Android notifications to macOS Notification Center, Menu Bar, and Dashboard, with two-way dismissal.
+- **Live Android Screen Mirroring & Remote Touch Control**: Cast your Android screen at ~22 FPS (`MediaProjection`) into a Mac phone frame and click, swipe, or trigger **Back / Home / Recents** from your Mac.
+- **Phone Dialer, Call Controls & Two-Way Call Audio**: Dial numbers or synced contacts from Mac (`TelecomManager.placeCall`), **Answer / Decline / Mute / End** calls, and route live 16 kHz PCM call audio through your Mac's microphone and speakers.
+- **SMS / Google Messages Inbox**: Full two-pane conversation threads with contact name resolution, real-time incoming SMS alerts, and instant replies from Mac.
+- **Phone File Explorer & Seamless File Sharing**: Browse Android storage (`Downloads`, `DCIM`, `Documents`, etc.) directly from Mac, download any file to `~/Downloads/PhoneLink/`, or drag-and-drop upload files to your phone.
+- **Phone Photos & Gallery Sync**: Browse thumbnails from your phone's Gallery / Google Photos (`MediaStore`) and download full-resolution images in one click.
+- **Power Utilities**: Synced **Contacts**, **Shared Clipboard**, **Find My Phone** (ring loudly even on silent), and **Media Remote** (Play/Pause, Next, Previous, Volume).
+
+---
+
+## Visual Preview & Architecture
+
+<!-- TODO: Add macOS Dashboard screenshot here: ![macOS Dashboard](assets/screenshot-macos.png) -->
+<!-- TODO: Add Android Companion screenshot here: ![Android Companion](assets/screenshot-android.png) -->
+<!-- TODO: Add Screen Mirroring demo GIF here: ![Screen Mirroring Demo](assets/demo-screen-mirror.gif) -->
+
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Android["Android Companion (Kotlin · minSdk 26)"]
+        NL["NotificationListenerService"]
+        MP["MediaProjection + AccessibilityService"]
+        TM["TelecomManager + AudioRecord/Track"]
+        FS["MediaStore + FileExplorerRepo"]
+    end
+
+    subgraph Mac["Phone Link for Mac (SwiftUI · macOS 14+)"]
+        UI["Liquid Glass Dashboard & MenuBarExtra"]
+        AV["AVAudioEngine PCM Bridge"]
+        SM["ScreenMirrorServer"]
+        FT["FileTransferServer"]
+    end
+
+    Android <-->|"TCP 48721 · Control, SMS, Contacts, Clipboard (JSON)"| UI
+    TM <-->|"TCP 48722 · 16kHz Mono PCM Call Audio"| AV
+    FS <-->|"TCP 48723 · Binary File & Photo Transfer"| FT
+    MP -->|"TCP 48724 · 22 FPS JPEG Screen Stream"| SM
+    UI -->|"Touch / Nav Gestures (48721)"| MP
+```
+
+---
+
+## Comparison: Phone Link for Mac vs. Alternatives
+
+| Feature | Phone Link for Mac | KDE Connect | scrcpy |
+| :--- | :---: | :---: | :---: |
+| **Native macOS Liquid Glass UI (SwiftUI)** | ✅ Yes | ❌ Qt / Cross-platform | ❌ Raw SDL window |
+| **100% Local Wi-Fi (Zero Cloud)** | ✅ Yes | ✅ Yes | ✅ USB / ADB TCP |
+| **No ADB / Developer Mode Required** | ✅ Yes | ✅ Yes | ❌ Requires USB Debugging |
+| **Real-Time Notifications + Privacy Lock** | ✅ Yes | ✅ Yes (no privacy lock) | ❌ No |
+| **Two-Pane SMS / Google Messages Inbox** | ✅ Yes | ⚠️ Basic | ❌ No |
+| **Dialer, Call Controls & Mac Mic/Speaker Audio** | ✅ Yes | ⚠️ Alerts only | ❌ No audio call bridge |
+| **Screen Mirroring + Remote Touch Control** | ✅ Yes | ❌ No | ✅ Yes |
+| **Phone File Explorer + Gallery Photo Sync** | ✅ Yes | ⚠️ SFTP mount | ❌ Drag-drop push only |
+
+---
+
+## Quick Start & Installation
+
+### 1. Download Prebuilt Installers
+Download the latest **`PhoneLinkMac.dmg`** and **`PhoneLinkCompanion.apk`** from:
+👉 **[https://github.com/Satyamjha108/phone-link-mac/releases/latest](https://github.com/Satyamjha108/phone-link-mac/releases/latest)**
+
+### 2. macOS Setup (macOS 14.0+ Sonoma or newer)
+1. Open `PhoneLinkMac.dmg` and drag **Phone Link for Mac** into **Applications**.
+2. Because the DMG is ad-hoc signed, if macOS Gatekeeper blocks the first launch, clear the quarantine attribute in Terminal (or right-click → **Open**):
+   ```bash
+   xattr -cr "/Applications/PhoneLinkMac.app"
+   ```
+3. Launch **Phone Link for Mac**, allow **Local Network** & **Microphone** permissions when prompted, and note your **Mac IP** and **6-digit PIN** in the **Pair & Privacy** tab.
+
+### 3. Android Setup (Android 8.0+ / API 26+)
+1. Install `PhoneLinkCompanion.apk` on your Android phone (allow installing from unknown sources if prompted).
+2. Open **Phone Link for Mac** on your phone and complete the setup buttons:
+   - **1. Enable Notification Access** → allow `Phone Link Notification Mirror`.
+   - **2. Grant Calls, SMS, Contacts & Photos** → allow runtime permissions.
+   - **3. Enable Remote Touch Control (Accessibility)** → enable `Phone Link Remote Control` (needed to click/swipe from Mac).
+   - **4. Grant All Files Access (File Explorer)** → allow full storage browsing (Android 11+).
+3. Enter your Mac's IP (or wait for automatic Bonjour discovery) + 6-digit PIN and tap **Connect to Mac**.
+
+---
+
+## Build from Source
+
+### Prerequisites
+- **macOS App**: macOS 14.0+, Swift 5.9+ / Xcode Command Line Tools (`macos-app/`)
+- **Android App**: Android Studio or Gradle with JDK 17 & Android SDK 34 (`android-app/`)
+
+### Build macOS `.app` & `.dmg`
+```bash
+bash scripts/build_dmg.sh
+# Output: dist/PhoneLinkMac.app and dist/PhoneLinkMac.dmg
+```
+
+### Build Android `.apk`
+```bash
+cd android-app
+gradle assembleDebug
+# Output: android-app/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Test Locally Without an Android Device
+Run the included Python simulator against the running Mac app:
+```bash
+python3 scripts/mock_phone.py --pin <6-DIGIT-PIN>
+```
+
+---
+
+## Project Structure
+
+- `macos-app/` — Swift Package (`PhoneLinkCore` + `PhoneLinkMac` SwiftUI app)
+- `android-app/` — Kotlin Gradle project (`com.phonelink.mac`)
+- `docs/PROTOCOL.md` — Wire protocol specification (`48721–48724`)
+- `scripts/` — `build_dmg.sh` (macOS release packager) and `mock_phone.py` (simulator)
+- `assets/` — App icons (`AppIcon.icns`, `AppIcon-1024.png`)
+
+## License
+
+MIT License — Copyright © 2026 **Satyam Kumar**. See [LICENSE](LICENSE).
