@@ -376,7 +376,12 @@ extension PhoneLinkServer: BluetoothServerDelegate {
                     self.isAuthenticated = true
                     let ack = WireEnvelope(
                         type: .pairAck,
-                        payload: PairAckPayload(accepted: true, sessionToken: issuedToken, macName: Host.current().localizedName ?? "Mac")
+                        payload: PairAckPayload(
+                            accepted: true,
+                            sessionToken: issuedToken,
+                            macName: Host.current().localizedName ?? "Mac",
+                            macIp: Self.localWiFiIPAddress()
+                        )
                     )
                     if let data = try? WireCodec.encodeLine(ack) {
                         self.bluetoothServer.sendLine(data)

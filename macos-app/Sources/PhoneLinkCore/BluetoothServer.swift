@@ -75,12 +75,19 @@ public final class BluetoothServer: NSObject, @unchecked Sendable {
     }
 
     public func sendLine(_ data: Data) {
-        queue.async { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let channel = self?.activeChannel, channel.isOpen() else { return }
-            data.withUnsafeBytes { raw in
-                guard let ptr = raw.baseAddress else { return }
-                let mutablePtr = UnsafeMutableRawPointer(mutating: ptr)
-                channel.writeSync(mutablePtr, length: UInt16(min(data.count, Int(UInt16.max))))
+            let mtu = max(64, Int(channel.getMTU()))
+            var offset = 0
+            while offset < data.count {
+                let end = min(offset + mtu, data.count)
+                let slice = data.subdata(in: offset..<end)
+                slice.withUnsafeBytes { raw in
+                    guard let ptr = raw.baseAddress else { return }
+                    let mutablePtr = UnsafeMutableRawPointer(mutating: ptr)
+                    channel.writeSync(mutablePtr, length: UInt16(slice.count))
+                }
+                offset = end
             }
         }
     }

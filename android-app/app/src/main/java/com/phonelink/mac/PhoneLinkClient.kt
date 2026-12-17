@@ -178,6 +178,10 @@ object PhoneLinkClient {
                         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                             .edit().putString("session_token", token).apply()
                     }
+                    val ackIp = payload.optString("mac_ip", "")
+                    if (currentHost.isEmpty() && ackIp.isNotEmpty() && ackIp != "127.0.0.1") {
+                        currentHost = ackIp
+                    }
                     connected.set(true)
                     notifyStatus("Connected to $macName")
                     sendExecutor.execute {

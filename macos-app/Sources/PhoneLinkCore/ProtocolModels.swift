@@ -58,13 +58,14 @@ public struct PairAckPayload: Codable, Sendable, Equatable {
     public let accepted: Bool
     public let sessionToken: String?
     public let macName: String
+    public let macIp: String?
 
     enum CodingKeys: String, CodingKey {
-        case accepted, sessionToken = "session_token", macName = "mac_name"
+        case accepted, sessionToken = "session_token", macName = "mac_name", macIp = "mac_ip"
     }
 
-    public init(accepted: Bool, sessionToken: String?, macName: String) {
-        self.accepted = accepted; self.sessionToken = sessionToken; self.macName = macName
+    public init(accepted: Bool, sessionToken: String?, macName: String, macIp: String? = nil) {
+        self.accepted = accepted; self.sessionToken = sessionToken; self.macName = macName; self.macIp = macIp
     }
 }
 
