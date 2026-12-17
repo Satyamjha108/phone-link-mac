@@ -2,6 +2,11 @@
 
 All notable changes to **Phone Link for Mac** are documented in this file.
 
+## [3.2.0] - 2026-12-17
+### Added
+- **System-Wide Phone Media Audio -> Mac Speakers / Headphones**: Uses Android 10+ `AudioPlaybackCaptureConfiguration` during screen casting to mute the phone speaker and stream YouTube, Spotify, Reels, and game audio directly to your Mac.
+- **Native Headphone Hot-Swap**: `CallAudioBridge` observes `AVAudioEngineConfigurationChange` so plugging in or connecting headphones/AirPods to your Mac automatically switches audio output natively.
+
 ## [3.1.0] - 2026-12-17
 ### Fixed
 - **Call Receive Freeze / Crash**: Made `CallAudioBridge` mic-permission & `AVAudioEngine` initialization completely asynchronous and guarded against zero-rate/channel hardware formats so incoming calls never freeze or crash the Mac app.

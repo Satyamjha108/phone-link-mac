@@ -523,7 +523,10 @@ extension PhoneLinkStore: FileTransferDelegate {
 extension PhoneLinkStore: ScreenMirrorDelegate {
     nonisolated public func screenMirrorDidReceiveFrame(_ image: NSImage) {
         Task { @MainActor in
-            self.isScreenMirrorActive = true
+            if !self.isScreenMirrorActive {
+                self.isScreenMirrorActive = true
+                self.startCallAudioBridge()
+            }
             self.latestScreenImage = image
         }
     }
@@ -531,6 +534,9 @@ extension PhoneLinkStore: ScreenMirrorDelegate {
     nonisolated public func screenMirrorDidDisconnect() {
         Task { @MainActor in
             self.isScreenMirrorActive = false
+            if self.activeCall == nil {
+                self.stopCallAudioBridge()
+            }
         }
     }
 }

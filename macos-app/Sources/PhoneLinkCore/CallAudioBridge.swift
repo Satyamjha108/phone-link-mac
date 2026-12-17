@@ -14,6 +14,7 @@ public final class CallAudioBridge: @unchecked Sendable {
     private var playerNode: AVAudioPlayerNode?
     private var converterToWire: AVAudioConverter?
     private var isRunning = false
+    private var configObserver: NSObjectProtocol?
     public var isMicMuted = false
 
     private let wireFormat = AVAudioFormat(
@@ -39,6 +40,7 @@ public final class CallAudioBridge: @unchecked Sendable {
             self.queue.async { [weak self] in
                 guard let self, !self.isRunning else { return }
                 self.isRunning = true
+                self.observeAudioRouteChanges()
                 self.startListener()
                 self.startAudioEngineSafely()
             }
@@ -49,6 +51,10 @@ public final class CallAudioBridge: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             self.isRunning = false
+            if let obs = self.configObserver {
+                NotificationCenter.default.removeObserver(obs)
+                self.configObserver = nil
+            }
             self.connection?.cancel()
             self.connection = nil
             self.listener?.cancel()
@@ -61,6 +67,31 @@ public final class CallAudioBridge: @unchecked Sendable {
             self.engine = nil
             self.playerNode = nil
             self.converterToWire = nil
+        }
+    }
+
+    private func observeAudioRouteChanges() {
+        if let obs = configObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                guard self.isRunning else { return }
+                if let engine = self.engine {
+                    engine.inputNode.removeTap(onBus: 0)
+                    self.playerNode?.stop()
+                    engine.stop()
+                }
+                self.engine = nil
+                self.playerNode = nil
+                self.converterToWire = nil
+                self.startAudioEngineSafely()
+            }
         }
     }
 

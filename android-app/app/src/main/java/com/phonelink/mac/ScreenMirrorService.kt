@@ -1,5 +1,6 @@
 package com.phonelink.mac
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,6 +13,11 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -36,6 +42,7 @@ class ScreenMirrorService : Service() {
         const val EXTRA_DATA = "data"
         const val EXTRA_HOST = "host"
         private const val MIRROR_PORT = 48724
+        private const val AUDIO_PORT = 48722
 
         @Volatile
         var activeInstance: ScreenMirrorService? = null
@@ -47,6 +54,9 @@ class ScreenMirrorService : Service() {
     private var handlerThread: HandlerThread? = null
     private var socket: Socket? = null
     private var outStream: DataOutputStream? = null
+    private var audioSocket: Socket? = null
+    private var audioRecord: AudioRecord? = null
+    private var savedMusicVolume: Int? = null
     private val running = AtomicBoolean(false)
     private var lastFrameTimeMs = 0L
 
@@ -55,8 +65,8 @@ class ScreenMirrorService : Service() {
         activeInstance = this
         createChannel()
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Phone Link Screen Mirror")
-            .setContentText("Casting screen to Mac")
+            .setContentTitle("Phone Link Screen & Audio")
+            .setContentText("Casting screen & media audio to Mac")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .build()
@@ -98,7 +108,6 @@ class ScreenMirrorService : Service() {
         handlerThread = thread
         val bgHandler = Handler(thread.looper)
 
-        // Required on Android 14+ (API 34+) BEFORE createVirtualDisplay()
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen share stopped")
@@ -163,7 +172,12 @@ class ScreenMirrorService : Service() {
                     null,
                     bgHandler
                 )
-                PhoneLinkClient.onStatusChanged?.invoke("Screen mirroring active -> $host")
+                PhoneLinkClient.onStatusChanged?.invoke("Screen & media audio -> $host")
+
+                // Stream internal phone media/app audio to Mac (Android 10+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startInternalAudioStream(projection, host)
+                }
             } catch (e: Exception) {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen mirror failed: ${e.message}")
                 stopSelf()
@@ -171,9 +185,88 @@ class ScreenMirrorService : Service() {
         }.start()
     }
 
+    @SuppressLint("MissingPermission")
+    private fun startInternalAudioStream(projection: MediaProjection, host: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        Thread {
+            try {
+                // Mute phone media speaker while streaming to Mac
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+
+                // Wait briefly for Mac CallAudioBridge to bind port 48722
+                var sock: Socket? = null
+                for (attempt in 1..6) {
+                    if (!running.get()) break
+                    try {
+                        val s = Socket()
+                        s.tcpNoDelay = true
+                        s.connect(InetSocketAddress(host, AUDIO_PORT), 2000)
+                        sock = s
+                        break
+                    } catch (_: Exception) {
+                        Thread.sleep(250)
+                    }
+                }
+                val connectedSock = sock ?: return@Thread
+                audioSocket = connectedSock
+
+                val config = AudioPlaybackCaptureConfiguration.Builder(projection)
+                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                    .build()
+
+                val sampleRate = 16_000
+                val bufSize = AudioRecord.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(1280)
+
+                val rec = AudioRecord.Builder()
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(bufSize)
+                    .setAudioPlaybackCaptureConfig(config)
+                    .build()
+
+                audioRecord = rec
+                rec.startRecording()
+
+                val out = connectedSock.getOutputStream()
+                val buf = ByteArray(640)
+                while (running.get()) {
+                    val read = rec.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        out.write(buf, 0, read)
+                        out.flush()
+                    }
+                }
+            } catch (_: Exception) {
+                // Ignore if RECORD_AUDIO not granted or stream closed
+            }
+        }.start()
+    }
+
     override fun onDestroy() {
         running.set(false)
         if (activeInstance === this) activeInstance = null
+        savedMusicVolume?.let { prev ->
+            runCatching {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, prev, 0)
+            }
+        }
+        savedMusicVolume = null
+        runCatching { audioRecord?.stop(); audioRecord?.release() }
+        runCatching { audioSocket?.close() }
         runCatching { virtualDisplay?.release() }
         runCatching { imageReader?.close() }
         runCatching { mediaProjection?.stop() }
