@@ -321,11 +321,37 @@ class MainActivity : AppCompatActivity() {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         }
 
+        val rootBtn = gradientButton("6. Grant Root (su) Call Audio Access", "#B45309", "#92400E") {
+            Thread {
+                val ok = runCatching {
+                    val proc = Runtime.getRuntime().exec(
+                        arrayOf(
+                            "su", "-c",
+                            "pm grant $packageName android.permission.RECORD_AUDIO; " +
+                            "pm grant $packageName android.permission.READ_PHONE_STATE; " +
+                            "pm grant $packageName android.permission.READ_CALL_LOG; " +
+                            "pm grant $packageName android.permission.ANSWER_PHONE_CALLS; " +
+                            "pm grant $packageName android.permission.CALL_PHONE; " +
+                            "id"
+                        )
+                    )
+                    proc.waitFor() == 0
+                }.getOrDefault(false)
+                runOnUiThread {
+                    updateStatus(
+                        if (ok) "Root (su) granted — VOICE_CALL capture enabled" else "Root (su) denied or unavailable",
+                        if (ok) "#10B981" else "#F59E0B"
+                    )
+                }
+            }.start()
+        }
+
         permsCard.addView(notifAccessBtn)
         permsCard.addView(permsBtn)
         permsCard.addView(accessBtn)
         permsCard.addView(allFilesBtn)
         permsCard.addView(dndAccessBtn)
+        permsCard.addView(rootBtn)
 
         val footer = TextView(this).apply {
             text = "Admin: Satyam Kumar • Phone Link for Mac v1.0"

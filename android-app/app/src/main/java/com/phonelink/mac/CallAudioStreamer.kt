@@ -62,7 +62,20 @@ object CallAudioStreamer {
                     AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(1280)
 
-                audioRecord = AudioRecord(
+                // Try VOICE_CALL (works on rooted/privileged devices), fall back to VOICE_COMMUNICATION
+                audioRecord = runCatching {
+                    val r = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_CALL,
+                        SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        recBufSize
+                    )
+                    if (r.state == AudioRecord.STATE_INITIALIZED) r else {
+                        r.release()
+                        null
+                    }
+                }.getOrNull() ?: AudioRecord(
                     MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
