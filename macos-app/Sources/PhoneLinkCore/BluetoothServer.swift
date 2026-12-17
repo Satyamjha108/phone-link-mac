@@ -1,5 +1,6 @@
 import Foundation
 import IOBluetooth
+import CoreBluetooth
 
 public protocol BluetoothServerDelegate: AnyObject, Sendable {
     func bluetoothDidUpdateStatus(_ status: String)
@@ -11,8 +12,9 @@ public protocol BluetoothServerDelegate: AnyObject, Sendable {
 public final class BluetoothServer: NSObject, @unchecked Sendable {
     public static let customServiceName = "PhoneLinkMac"
 
+    private var centralManager: CBCentralManager?
     private var sdpServiceRecord: IOBluetoothSDPServiceRecord?
-    private var rfcommNotification: IOBluetoothUserNotification?
+    private var rfcommNotifications: [IOBluetoothUserNotification] = []
     private var activeChannel: IOBluetoothRFCOMMChannel?
     private var receiveBuffer = Data()
     private let queue = DispatchQueue(label: "com.phonelink.mac.bluetooth")
@@ -23,52 +25,77 @@ public final class BluetoothServer: NSObject, @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.stopInternal()
+            // Trigger macOS Bluetooth TCC permission prompt if needed
+            if self.centralManager == nil {
+                self.centralManager = CBCentralManager(delegate: self, queue: .main)
+            }
+            self.startRFCOMM()
+        }
+    }
 
-            let uuidBytes: [UInt8] = [
-                0x8c, 0xe2, 0x55, 0xc0, 0x20, 0x0a, 0x11, 0xe0,
-                0xac, 0x64, 0x08, 0x00, 0x20, 0x0c, 0x9a, 0x66
+    private func startRFCOMM() {
+        if CBCentralManager.authorization == .denied || CBCentralManager.authorization == .restricted {
+            delegate?.bluetoothDidUpdateStatus("BT Denied (Enable in System Settings -> Privacy -> Bluetooth)")
+            return
+        }
+
+        let uuidBytes: [UInt8] = [
+            0x8c, 0xe2, 0x55, 0xc0, 0x20, 0x0a, 0x11, 0xe0,
+            0xac, 0x64, 0x08, 0x00, 0x20, 0x0c, 0x9a, 0x66
+        ]
+        let customUUID = uuidBytes.withUnsafeBytes { IOBluetoothSDPUUID(bytes: $0.baseAddress, length: 16) }
+        let sppUUID = IOBluetoothSDPUUID(uuid16: 0x1101)
+        let l2capUUID = IOBluetoothSDPUUID(uuid16: 0x0100)
+        let rfcommUUID = IOBluetoothSDPUUID(uuid16: 0x0003)
+
+        var publishedRecord: IOBluetoothSDPServiceRecord?
+        for candidateChannel in 1...8 {
+            let serviceDict: [String: Any] = [
+                "0001 - ServiceClassIDList": [customUUID, sppUUID],
+                "0004 - ProtocolDescriptorList": [
+                    [l2capUUID],
+                    [rfcommUUID, NSNumber(value: candidateChannel)]
+                ],
+                "0100 - ServiceName*": Self.customServiceName
             ]
-            let customUUID = uuidBytes.withUnsafeBytes { IOBluetoothSDPUUID(bytes: $0.baseAddress, length: 16) }
-            let sppUUID = IOBluetoothSDPUUID(uuid16: 0x1101)
-            let l2capUUID = IOBluetoothSDPUUID(uuid16: 0x0100)
-            let rfcommUUID = IOBluetoothSDPUUID(uuid16: 0x0003)
-
-            var publishedRecord: IOBluetoothSDPServiceRecord?
-            for candidateChannel in 1...8 {
-                let serviceDict: [String: Any] = [
-                    "0001 - ServiceClassIDList": [customUUID, sppUUID],
-                    "0004 - ProtocolDescriptorList": [
-                        [l2capUUID],
-                        [rfcommUUID, NSNumber(value: candidateChannel)]
-                    ],
-                    "0100 - ServiceName*": Self.customServiceName
-                ]
-                if let record = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: serviceDict) {
-                    publishedRecord = record
-                    break
-                }
+            if let record = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: serviceDict) {
+                publishedRecord = record
+                break
             }
+        }
+        self.sdpServiceRecord = publishedRecord
 
-            guard let record = publishedRecord else {
-                self.delegate?.bluetoothDidUpdateStatus("BT SDP Blocked (Check Privacy)")
-                return
-            }
-            self.sdpServiceRecord = record
-
-            var channelID: BluetoothRFCOMMChannelID = 1
-            record.getRFCOMMChannelID(&channelID)
-
-            self.rfcommNotification = IOBluetoothRFCOMMChannel.register(
+        var openedChannel: BluetoothRFCOMMChannelID = 1
+        if let record = publishedRecord {
+            record.getRFCOMMChannelID(&openedChannel)
+            if let notif = IOBluetoothRFCOMMChannel.register(
                 forChannelOpenNotifications: self,
                 selector: #selector(self.newRFCOMMChannelOpened(_:channel:)),
-                withChannelID: channelID,
+                withChannelID: openedChannel,
                 direction: kIOBluetoothUserNotificationChannelDirectionIncoming
-            )
-            if self.rfcommNotification != nil {
-                self.delegate?.bluetoothDidUpdateStatus("BT RFCOMM Ready (Ch \(channelID))")
-            } else {
-                self.delegate?.bluetoothDidUpdateStatus("BT Listener Failed (Ch \(channelID))")
+            ) {
+                self.rfcommNotifications.append(notif)
             }
+        } else {
+            // Even if SDP publishing fails, register direct RFCOMM listeners on channels 1..4
+            for ch: BluetoothRFCOMMChannelID in 1...4 {
+                if let notif = IOBluetoothRFCOMMChannel.register(
+                    forChannelOpenNotifications: self,
+                    selector: #selector(self.newRFCOMMChannelOpened(_:channel:)),
+                    withChannelID: ch,
+                    direction: kIOBluetoothUserNotificationChannelDirectionIncoming
+                ) {
+                    self.rfcommNotifications.append(notif)
+                }
+            }
+        }
+
+        if publishedRecord != nil && !rfcommNotifications.isEmpty {
+            delegate?.bluetoothDidUpdateStatus("BT RFCOMM Ready (Ch \(openedChannel))")
+        } else if !rfcommNotifications.isEmpty {
+            delegate?.bluetoothDidUpdateStatus("BT Direct RFCOMM Ready (Ch 1-4)")
+        } else {
+            delegate?.bluetoothDidUpdateStatus("BT Blocked (Check System Settings -> Bluetooth)")
         }
     }
 
@@ -81,8 +108,10 @@ public final class BluetoothServer: NSObject, @unchecked Sendable {
     private func stopInternal() {
         activeChannel?.close()
         activeChannel = nil
-        rfcommNotification?.unregister()
-        rfcommNotification = nil
+        for notif in rfcommNotifications {
+            notif.unregister()
+        }
+        rfcommNotifications.removeAll()
         sdpServiceRecord?.remove()
         sdpServiceRecord = nil
         receiveBuffer.removeAll()
@@ -138,6 +167,15 @@ extension BluetoothServer: IOBluetoothRFCOMMChannelDelegate {
         if activeChannel === rfcommChannel {
             activeChannel = nil
             delegate?.bluetoothDidDisconnect()
+        }
+    }
+}
+
+extension BluetoothServer: CBCentralManagerDelegate {
+    public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state == .poweredOn && sdpServiceRecord == nil {
+            stopInternal()
+            startRFCOMM()
         }
     }
 }
