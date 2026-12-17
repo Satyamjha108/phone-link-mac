@@ -325,7 +325,7 @@ struct ContentView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.cyan)
                             }
-                            Text("Admin • Phone Link v3.1")
+                            Text("Admin • Phone Link v1.0")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -1385,7 +1385,7 @@ struct ContentView: View {
                 Button("New PIN") { store.regeneratePin() }
             }
 
-            Text("Admin: Satyam Kumar • Phone Link for Mac v3.1")
+            Text("Admin: Satyam Kumar • Phone Link for Mac v1.0")
                 .font(.footnote.bold())
                 .foregroundStyle(.cyan)
                 .padding(.top, 8)

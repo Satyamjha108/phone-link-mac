@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private var nsdManager: NsdManager? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var pendingCameraUri: Uri? = null
+    private var pendingAudioOnlyCast = false
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
@@ -72,9 +73,10 @@ class MainActivity : AppCompatActivity() {
                 putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenMirrorService.EXTRA_DATA, data)
                 putExtra(ScreenMirrorService.EXTRA_HOST, host)
+                putExtra(ScreenMirrorService.EXTRA_AUDIO_ONLY, pendingAudioOnlyCast)
             }
             runCatching { ContextCompat.startForegroundService(this, intent) }
-            updateStatus("Casting phone screen to Mac", "#A78BFA")
+            updateStatus(if (pendingAudioOnlyCast) "Streaming phone audio -> Mac" else "Casting phone screen -> Mac", "#A78BFA")
         }
     }
 
@@ -126,7 +128,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         }
         val adminSubtitle = TextView(this).apply {
-            text = "Admin: Satyam Kumar  •  v3.1 Pro"
+            text = "Admin: Satyam Kumar  •  v1.0"
             textSize = 12.5f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 4, 0, 0)
@@ -192,6 +194,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val connectBtBtn = gradientButton("Connect via Bluetooth (No Same Wi-Fi Needed)", "#6366F1", "#4F46E5") {
+            val pin = pinInput.text.toString().trim()
+            val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
+            prefs.edit().putString("port", "$port").putString("pin", pin).apply()
+            val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
+                putExtra(PhoneLinkForegroundService.EXTRA_HOST, "")
+                putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
+                putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
+            }
+            try {
+                ContextCompat.startForegroundService(this@MainActivity, svcIntent)
+            } catch (e: Exception) {
+                updateStatus("Could not start Bluetooth service (${e.message})", "#EF4444")
+            }
+        }
+
         val disconnectBtn = gradientButton("Disconnect", "#334155", "#1E293B") {
             runCatching {
                 stopService(Intent(this@MainActivity, PhoneLinkForegroundService::class.java))
@@ -204,6 +222,7 @@ class MainActivity : AppCompatActivity() {
         inputCard.addView(spacer(10))
         inputCard.addView(pinInput)
         inputCard.addView(connectBtn)
+        inputCard.addView(connectBtBtn)
         inputCard.addView(disconnectBtn)
 
         val toolsCard = LinearLayout(this).apply {
@@ -213,12 +232,26 @@ class MainActivity : AppCompatActivity() {
         }
         toolsCard.addView(sectionLabel("CAST, SCAN & SHARE", "#A78BFA"))
 
-        val screenCastBtn = gradientButton("Cast Phone Screen to Mac", "#8B5CF6", "#6366F1") {
+        val screenCastBtn = gradientButton("Cast Phone Screen + Audio to Mac", "#8B5CF6", "#6366F1") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
             if (host.isEmpty()) {
                 updateStatus("Connect to Mac first before casting screen", "#F59E0B")
                 return@gradientButton
             }
+            pendingAudioOnlyCast = false
+            runCatching {
+                val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+            }
+        }
+
+        val audioOnlyBtn = gradientButton("Stream Phone Audio Only -> Mac", "#0EA5E9", "#0284C7") {
+            val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
+            if (host.isEmpty()) {
+                updateStatus("Connect to Mac first before streaming audio", "#F59E0B")
+                return@gradientButton
+            }
+            pendingAudioOnlyCast = true
             runCatching {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
@@ -247,6 +280,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         toolsCard.addView(screenCastBtn)
+        toolsCard.addView(audioOnlyBtn)
         toolsCard.addView(snapDocBtn)
         toolsCard.addView(sendFileBtn)
         toolsCard.addView(sendClipBtn)
@@ -294,7 +328,7 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(dndAccessBtn)
 
         val footer = TextView(this).apply {
-            text = "Admin: Satyam Kumar • Phone Link for Mac v3.1"
+            text = "Admin: Satyam Kumar • Phone Link for Mac v1.0"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))

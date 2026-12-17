@@ -1,0 +1,122 @@
+import Foundation
+import IOBluetooth
+
+public protocol BluetoothServerDelegate: AnyObject, Sendable {
+    func bluetoothDidConnect(deviceName: String)
+    func bluetoothDidDisconnect()
+    func bluetoothDidReceiveLine(_ lineData: Data)
+}
+
+public final class BluetoothServer: NSObject, @unchecked Sendable {
+    public static let customServiceName = "PhoneLinkMac"
+
+    private var sdpServiceRecord: IOBluetoothSDPServiceRecord?
+    private var rfcommNotification: IOBluetoothUserNotification?
+    private var activeChannel: IOBluetoothRFCOMMChannel?
+    private var receiveBuffer = Data()
+    private let queue = DispatchQueue(label: "com.phonelink.mac.bluetooth")
+
+    public weak var delegate: BluetoothServerDelegate?
+
+    public func start() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.stopInternal()
+
+            let uuidBytes: [UInt8] = [
+                0x8c, 0xe2, 0x55, 0xc0, 0x20, 0x0a, 0x11, 0xe0,
+                0xac, 0x64, 0x08, 0x00, 0x20, 0x0c, 0x9a, 0x66
+            ]
+            let customUUID = uuidBytes.withUnsafeBytes { IOBluetoothSDPUUID(bytes: $0.baseAddress, length: 16) }
+            let sppUUID = IOBluetoothSDPUUID(uuid16: 0x1101)
+            let l2capUUID = IOBluetoothSDPUUID(uuid16: 0x0100)
+            let rfcommUUID = IOBluetoothSDPUUID(uuid16: 0x0003)
+
+            let serviceDict: [String: Any] = [
+                "0001 - ServiceClassIDList": [customUUID, sppUUID],
+                "0004 - ProtocolDescriptorList": [
+                    [l2capUUID],
+                    [rfcommUUID, NSNumber(value: 1)]
+                ],
+                "0100 - ServiceName*": Self.customServiceName
+            ]
+
+            guard let record = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: serviceDict) else {
+                return
+            }
+            self.sdpServiceRecord = record
+
+            var channelID: BluetoothRFCOMMChannelID = 1
+            record.getRFCOMMChannelID(&channelID)
+
+            self.rfcommNotification = IOBluetoothRFCOMMChannel.register(
+                forChannelOpenNotifications: self,
+                selector: #selector(self.newRFCOMMChannelOpened(_:channel:)),
+                withChannelID: channelID,
+                direction: kIOBluetoothUserNotificationChannelDirectionIncoming
+            )
+        }
+    }
+
+    public func stop() {
+        DispatchQueue.main.async { [weak self] in
+            self?.stopInternal()
+        }
+    }
+
+    private func stopInternal() {
+        activeChannel?.close()
+        activeChannel = nil
+        rfcommNotification?.unregister()
+        rfcommNotification = nil
+        sdpServiceRecord?.remove()
+        sdpServiceRecord = nil
+        receiveBuffer.removeAll()
+    }
+
+    public func sendLine(_ data: Data) {
+        queue.async { [weak self] in
+            guard let channel = self?.activeChannel, channel.isOpen() else { return }
+            data.withUnsafeBytes { raw in
+                guard let ptr = raw.baseAddress else { return }
+                let mutablePtr = UnsafeMutableRawPointer(mutating: ptr)
+                channel.writeSync(mutablePtr, length: UInt16(min(data.count, Int(UInt16.max))))
+            }
+        }
+    }
+
+    @objc private func newRFCOMMChannelOpened(_ notification: IOBluetoothUserNotification, channel: IOBluetoothRFCOMMChannel) {
+        activeChannel?.setDelegate(nil)
+        activeChannel?.close()
+        activeChannel = channel
+        receiveBuffer.removeAll()
+        channel.setDelegate(self)
+        let name = channel.getDevice()?.name ?? "Android (Bluetooth)"
+        delegate?.bluetoothDidConnect(deviceName: name)
+    }
+}
+
+extension BluetoothServer: IOBluetoothRFCOMMChannelDelegate {
+    public func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {
+        guard dataLength > 0, let ptr = dataPointer else { return }
+        let chunk = Data(bytes: ptr, count: dataLength)
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.receiveBuffer.append(chunk)
+            while let nl = self.receiveBuffer.firstRange(of: Data([0x0A])) {
+                let line = self.receiveBuffer.subdata(in: 0..<nl.lowerBound)
+                self.receiveBuffer.removeSubrange(0..<nl.upperBound)
+                if !line.isEmpty {
+                    self.delegate?.bluetoothDidReceiveLine(line)
+                }
+            }
+        }
+    }
+
+    public func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
+        if activeChannel === rfcommChannel {
+            activeChannel = nil
+            delegate?.bluetoothDidDisconnect()
+        }
+    }
+}

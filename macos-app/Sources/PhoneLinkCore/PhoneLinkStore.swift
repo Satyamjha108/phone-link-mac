@@ -285,7 +285,7 @@ public final class PhoneLinkStore: ObservableObject {
     }
 
     public func startCallAudioBridge(includeMicrophone: Bool = true) {
-        guard !isAudioBridgeActive else { return }
+        if isAudioBridgeActive && !includeMicrophone { return }
         isAudioBridgeActive = true
         isMicMuted = false
         audioBridge.isMicMuted = false

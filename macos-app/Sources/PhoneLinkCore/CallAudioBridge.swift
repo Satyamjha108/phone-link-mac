@@ -14,6 +14,7 @@ public final class CallAudioBridge: @unchecked Sendable {
     private var playerNode: AVAudioPlayerNode?
     private var converterToWire: AVAudioConverter?
     private var isRunning = false
+    private var micEnabled = false
     private var configObserver: NSObjectProtocol?
     public var isMicMuted = false
 
@@ -38,8 +39,16 @@ public final class CallAudioBridge: @unchecked Sendable {
             AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
                 guard let self else { return }
                 self.queue.async { [weak self] in
-                    guard let self, !self.isRunning else { return }
+                    guard let self else { return }
+                    if self.isRunning {
+                        if granted && !self.micEnabled {
+                            self.micEnabled = true
+                            self.restartEngineLocked(includeMicrophone: true)
+                        }
+                        return
+                    }
                     self.isRunning = true
+                    self.micEnabled = granted
                     self.observeAudioRouteChanges()
                     self.startListener()
                     self.startAudioEngineSafely(includeMicrophone: granted)
@@ -49,11 +58,24 @@ public final class CallAudioBridge: @unchecked Sendable {
             queue.async { [weak self] in
                 guard let self, !self.isRunning else { return }
                 self.isRunning = true
+                self.micEnabled = false
                 self.observeAudioRouteChanges()
                 self.startListener()
                 self.startAudioEngineSafely(includeMicrophone: false)
             }
         }
+    }
+
+    private func restartEngineLocked(includeMicrophone: Bool) {
+        if let engine = self.engine {
+            engine.inputNode.removeTap(onBus: 0)
+            self.playerNode?.stop()
+            engine.stop()
+        }
+        self.engine = nil
+        self.playerNode = nil
+        self.converterToWire = nil
+        self.startAudioEngineSafely(includeMicrophone: includeMicrophone)
     }
 
     public func stop() {

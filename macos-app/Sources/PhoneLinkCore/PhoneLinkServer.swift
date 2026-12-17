@@ -18,6 +18,8 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private var activeConnection: NWConnection?
     private var receiveBuffer = Data()
     private var isAuthenticated = false
+    private let bluetoothServer = BluetoothServer()
+    private var isBluetoothActive = false
 
     public weak var delegate: PhoneLinkServerDelegate?
     public private(set) var currentPin: String
@@ -28,6 +30,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
         self.currentPin = Self.generatePin()
         let saved = UserDefaults.standard.stringArray(forKey: defaultsKey) ?? []
         self.trustedTokens = Set(saved)
+        self.bluetoothServer.delegate = self
     }
 
     public func regeneratePin() -> String {
@@ -63,6 +66,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
 
                 listener.start(queue: self.queue)
                 self.listener = listener
+                self.bluetoothServer.start()
             } catch {
                 // Retry on any available port if default port is busy
                 if port != 0 {
@@ -83,6 +87,8 @@ public final class PhoneLinkServer: @unchecked Sendable {
         activeConnection = nil
         listener?.cancel()
         listener = nil
+        bluetoothServer.stop()
+        isBluetoothActive = false
         isAuthenticated = false
         receiveBuffer.removeAll()
     }
@@ -184,8 +190,14 @@ public final class PhoneLinkServer: @unchecked Sendable {
 
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
-            guard let conn = self.activeConnection, self.isAuthenticated else { return }
-            self.sendRaw(envelope, on: conn)
+            guard self.isAuthenticated else { return }
+            if let conn = self.activeConnection {
+                self.sendRaw(envelope, on: conn)
+            } else if self.isBluetoothActive {
+                if let data = try? WireCodec.encodeLine(envelope) {
+                    self.bluetoothServer.sendLine(data)
+                }
+            }
         }
     }
 
@@ -330,5 +342,65 @@ public final class PhoneLinkServer: @unchecked Sendable {
             }
         }
         return address
+    }
+}
+
+extension PhoneLinkServer: BluetoothServerDelegate {
+    public func bluetoothDidConnect(deviceName: String) {
+        queue.async {
+            self.isBluetoothActive = true
+        }
+    }
+
+    public func bluetoothDidDisconnect() {
+        queue.async {
+            self.isBluetoothActive = false
+            if self.activeConnection == nil {
+                self.isAuthenticated = false
+                self.delegate?.serverDidDisconnect()
+            }
+        }
+    }
+
+    public func bluetoothDidReceiveLine(_ lineData: Data) {
+        queue.async {
+            guard let message = try? WireCodec.decode(lineData: lineData) else { return }
+            switch message {
+            case .pairRequest(_, let req):
+                let tokenValid = req.token.map { self.trustedTokens.contains($0) } ?? false
+                let pinValid = req.pin == self.currentPin
+                if tokenValid || pinValid {
+                    let issuedToken = (tokenValid ? req.token : nil) ?? UUID().uuidString
+                    self.trustedTokens.insert(issuedToken)
+                    UserDefaults.standard.set(Array(self.trustedTokens), forKey: self.defaultsKey)
+                    self.isAuthenticated = true
+                    let ack = WireEnvelope(
+                        type: .pairAck,
+                        payload: PairAckPayload(accepted: true, sessionToken: issuedToken, macName: Host.current().localizedName ?? "Mac")
+                    )
+                    if let data = try? WireCodec.encodeLine(ack) {
+                        self.bluetoothServer.sendLine(data)
+                    }
+                    self.delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken, peerHost: nil)
+                } else {
+                    let ack = WireEnvelope(
+                        type: .pairAck,
+                        payload: PairAckPayload(accepted: false, sessionToken: nil, macName: Host.current().localizedName ?? "Mac")
+                    )
+                    if let data = try? WireCodec.encodeLine(ack) {
+                        self.bluetoothServer.sendLine(data)
+                    }
+                    self.delegate?.serverDidRejectPairing(deviceName: req.deviceName)
+                }
+            case .ping:
+                let pong = WireEnvelope(type: .pong, payload: EmptyPayload())
+                if let data = try? WireCodec.encodeLine(pong) {
+                    self.bluetoothServer.sendLine(data)
+                }
+            default:
+                guard self.isAuthenticated else { return }
+                self.delegate?.serverDidReceiveMessage(message)
+            }
+        }
     }
 }

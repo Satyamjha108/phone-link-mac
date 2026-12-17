@@ -42,6 +42,7 @@ class ScreenMirrorService : Service() {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_DATA = "data"
         const val EXTRA_HOST = "host"
+        const val EXTRA_AUDIO_ONLY = "audio_only"
         private const val MIRROR_PORT = 48724
         private const val AUDIO_PORT = 48722
 
@@ -89,13 +90,14 @@ class ScreenMirrorService : Service() {
         @Suppress("DEPRECATION")
         val data: Intent? = intent?.getParcelableExtra(EXTRA_DATA)
         val host = intent?.getStringExtra(EXTRA_HOST).orEmpty()
+        val audioOnly = intent?.getBooleanExtra(EXTRA_AUDIO_ONLY, false) ?: false
 
         if (resultCode != Activity.RESULT_OK || data == null || host.isEmpty()) {
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startMirroring(resultCode, data, host)
+        startMirroring(resultCode, data, host, audioOnly)
         return START_NOT_STICKY
     }
 
@@ -185,7 +187,7 @@ class ScreenMirrorService : Service() {
         }
     }
 
-    private fun startMirroring(resultCode: Int, data: Intent, host: String) {
+    private fun startMirroring(resultCode: Int, data: Intent, host: String, audioOnly: Boolean) {
         running.set(true)
         val (initW, initH) = computeTargetDimensions()
         currentTargetW = initW
@@ -201,10 +203,17 @@ class ScreenMirrorService : Service() {
 
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                PhoneLinkClient.onStatusChanged?.invoke("Screen share stopped")
+                PhoneLinkClient.onStatusChanged?.invoke("Stream stopped")
                 stopSelf()
             }
         }, bgHandler)
+
+        if (audioOnly) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startInternalAudioStream(projection, host)
+            }
+            return
+        }
 
         Thread {
             try {

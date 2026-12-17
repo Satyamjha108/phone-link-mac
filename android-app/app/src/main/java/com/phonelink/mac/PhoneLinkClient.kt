@@ -74,29 +74,53 @@ object PhoneLinkClient {
 
         ioExecutor.execute {
             while (running.get()) {
-                try {
-                    notifyStatus("Connecting to $host:$port...")
-                    val sock = Socket()
-                    sock.connect(InetSocketAddress(host, port), 5000)
-                    sock.soTimeout = 30000
-                    socket = sock
-                    writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
-                    val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                var connectedAny = false
+                // 1. Try Wi-Fi TCP first if host is provided
+                if (host.isNotEmpty()) {
+                    try {
+                        notifyStatus("Connecting via Wi-Fi ($host:$port)...")
+                        val sock = Socket()
+                        sock.connect(InetSocketAddress(host, port), 4000)
+                        sock.soTimeout = 30000
+                        socket = sock
+                        writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
+                        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
 
-                    val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-                    sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                        sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                        connectedAny = true
 
-                    while (running.get()) {
-                        val line = reader.readLine() ?: break
-                        handleIncomingLine(appContext, line)
+                        while (running.get()) {
+                            val line = reader.readLine() ?: break
+                            handleIncomingLine(appContext, line)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Wi-Fi connection failed: ${e.message}")
+                    } finally {
+                        connected.set(false)
+                        CallAudioStreamer.stop()
+                        closeSocket()
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Connection error: ${e.message}")
-                } finally {
+                }
+
+                // 2. Automatic Bluetooth RFCOMM Fallback if Wi-Fi failed or is unavailable
+                if (running.get() && !connectedAny) {
+                    notifyStatus("Wi-Fi unavailable — trying Bluetooth...")
+                    val btOk = BluetoothTransport.connectToPairedMac(appContext, null) { btReader, btWriter, btName ->
+                        writer = btWriter
+                        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                        sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                        notifyStatus("Connected via Bluetooth ($btName)")
+                        while (running.get()) {
+                            val line = btReader.readLine() ?: break
+                            handleIncomingLine(appContext, line)
+                        }
+                    }
+                    if (!btOk) {
+                        notifyStatus("Disconnected (Wi-Fi & Bluetooth unreachable)")
+                    }
                     connected.set(false)
-                    CallAudioStreamer.stop()
-                    closeSocket()
-                    notifyStatus("Disconnected")
+                    BluetoothTransport.close()
                 }
 
                 if (running.get()) {
@@ -115,6 +139,7 @@ object PhoneLinkClient {
         connected.set(false)
         CallAudioStreamer.stop()
         FileTransferClient.stopReceiver()
+        BluetoothTransport.close()
         closeSocket()
         notifyStatus("Disconnected")
     }
