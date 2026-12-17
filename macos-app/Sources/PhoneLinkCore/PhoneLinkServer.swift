@@ -188,6 +188,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendBtFileChunk(_ chunk: BtFileChunkPayload) {
+        let env = WireEnvelope(type: .btFileChunk, payload: chunk)
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard self.isAuthenticated else { return }

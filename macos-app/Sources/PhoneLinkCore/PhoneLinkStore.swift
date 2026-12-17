@@ -70,6 +70,8 @@ public final class PhoneLinkStore: ObservableObject {
     private var focusTimer: Timer?
     private var notifiedFullCharge = false
     private var notifiedLowBattery = false
+    private var btFileBuffers: [String: [Int: Data]] = [:]
+    private var hasPeerIP = false
 
     public var qrPayload: String {
         "phonelink://pair?host=\(localIP)&port=\(listeningPort)&pin=\(pairingPin)"
@@ -154,7 +156,31 @@ public final class PhoneLinkStore: ObservableObject {
     }
 
     public func sendFileToPhone(url: URL) {
-        fileServer.sendFile(url: url)
+        if hasPeerIP {
+            fileServer.sendFile(url: url)
+        } else {
+            // Bluetooth RFCOMM chunked fallback
+            guard let data = try? Data(contentsOf: url) else { return }
+            let fileName = url.lastPathComponent
+            let chunkSize = 24 * 1024
+            let total = max(1, Int(ceil(Double(data.count) / Double(chunkSize))))
+            let tid = UUID().uuidString
+            for idx in 0..<total {
+                let start = idx * chunkSize
+                let end = min(start + chunkSize, data.count)
+                let slice = data.subdata(in: start..<end)
+                let payload = BtFileChunkPayload(
+                    transferId: tid,
+                    fileName: fileName,
+                    fileSize: Int64(data.count),
+                    chunkIndex: idx,
+                    totalChunks: total,
+                    dataBase64: slice.base64EncodedString()
+                )
+                server.sendBtFileChunk(payload)
+            }
+            sharedFiles.insert(SharedFileItem(fileName: fileName, fileSize: Int64(data.count), localPath: url.path, isOutgoing: true), at: 0)
+        }
     }
 
     public func pushClipboardToPhone() {
@@ -390,6 +416,33 @@ public final class PhoneLinkStore: ObservableObject {
                 )
             }
 
+        case .btScreenFrame(_, let frame):
+            if let data = Data(base64Encoded: frame.jpegBase64), let img = NSImage(data: data) {
+                isScreenMirrorActive = true
+                latestScreenImage = img
+            }
+
+        case .btFileChunk(_, let chunk):
+            guard let part = Data(base64Encoded: chunk.dataBase64) else { return }
+            var map = btFileBuffers[chunk.transferId] ?? [:]
+            map[chunk.chunkIndex] = part
+            btFileBuffers[chunk.transferId] = map
+            if map.count >= chunk.totalChunks {
+                btFileBuffers.removeValue(forKey: chunk.transferId)
+                var full = Data()
+                for i in 0..<chunk.totalChunks {
+                    if let d = map[i] { full.append(d) }
+                }
+                let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+                    .appendingPathComponent("PhoneLink", isDirectory: true)
+                try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+                let safeName = URL(fileURLWithPath: chunk.fileName).lastPathComponent
+                let target = downloadsDir.appendingPathComponent(safeName)
+                try? full.write(to: target)
+                sharedFiles.insert(SharedFileItem(fileName: safeName, fileSize: Int64(full.count), localPath: target.path, isOutgoing: false), at: 0)
+                postMacNotification(id: "btfile-\(chunk.transferId)", title: "File Received (Bluetooth)", body: safeName)
+            }
+
         case .callEvent(let ts, let payload):
             let call = PhoneCallEvent(payload: payload, timestampMs: ts)
             switch call.state {
@@ -481,6 +534,7 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
         Task { @MainActor in
             self.deviceName = deviceName
             self.connectionState = .connected(deviceName: deviceName)
+            self.hasPeerIP = (peerHost != nil && !(peerHost?.isEmpty ?? true))
             self.fileServer.setPeerHost(peerHost)
             self.refreshBluetoothStatus()
             self.startCallAudioBridge(includeMicrophone: false)

@@ -44,7 +44,7 @@ class MainActivity : AppCompatActivity() {
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
-        if (host.isEmpty()) {
+        if (host.isEmpty() && !PhoneLinkClient.isConnected()) {
             updateStatus("Connect to Mac first before sending files", "#F59E0B")
             return@registerForActivityResult
         }
@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
     private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
-        if (success && uri != null && host.isNotEmpty()) {
+        if (success && uri != null && (host.isNotEmpty() || PhoneLinkClient.isConnected())) {
             FileTransferClient.sendFileToMac(this, host, uri) { msg ->
                 runOnUiThread { updateStatus("Scan sent! $msg", "#10B981") }
             }
@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
     private val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
-        if (result.resultCode == RESULT_OK && data != null && host.isNotEmpty()) {
+        if (result.resultCode == RESULT_OK && data != null && (host.isNotEmpty() || PhoneLinkClient.isConnected())) {
             val intent = Intent(this, ScreenMirrorService::class.java).apply {
                 putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenMirrorService.EXTRA_DATA, data)
@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
 
         val screenCastBtn = gradientButton("Cast Phone Screen + Audio to Mac", "#8B5CF6", "#6366F1") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
-            if (host.isEmpty()) {
+            if (host.isEmpty() && !PhoneLinkClient.isConnected()) {
                 updateStatus("Connect to Mac first before casting screen", "#F59E0B")
                 return@gradientButton
             }
@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchCameraSnap() {
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
-        if (host.isEmpty()) {
+        if (host.isEmpty() && !PhoneLinkClient.isConnected()) {
             updateStatus("Connect to Mac first before snapping a document", "#F59E0B")
             return
         }

@@ -139,5 +139,29 @@ object Protocol {
         })
     }
 
+    fun btScreenFrame(jpegBase64: String): String {
+        return envelope("bt_screen_frame", JSONObject().apply {
+            put("jpeg_base64", jpegBase64)
+        })
+    }
+
+    fun btFileChunk(
+        transferId: String,
+        fileName: String,
+        fileSize: Long,
+        chunkIndex: Int,
+        totalChunks: Int,
+        dataBase64: String
+    ): String {
+        return envelope("bt_file_chunk", JSONObject().apply {
+            put("transfer_id", transferId)
+            put("file_name", fileName)
+            put("file_size", fileSize)
+            put("chunk_index", chunkIndex)
+            put("total_chunks", totalChunks)
+            put("data_base64", dataBase64)
+        })
+    }
+
     fun ping(): String = envelope("ping", JSONObject())
 }

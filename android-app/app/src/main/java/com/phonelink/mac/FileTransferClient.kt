@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -15,6 +16,7 @@ import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 object FileTransferClient {
@@ -58,14 +60,28 @@ object FileTransferClient {
                     put("file_size", file.length())
                 }.toString() + "\n"
 
-                Socket().use { sock ->
-                    sock.connect(InetSocketAddress(host, FILE_PORT), 5000)
-                    val out = sock.getOutputStream()
-                    out.write(header.toByteArray(Charsets.UTF_8))
-                    file.inputStream().use { it.copyTo(out) }
-                    out.flush()
+                val sentTcp = if (host.isNotEmpty()) {
+                    runCatching {
+                        Socket().use { sock ->
+                            sock.connect(InetSocketAddress(host, FILE_PORT), 1500)
+                            val out = sock.getOutputStream()
+                            out.write(header.toByteArray(Charsets.UTF_8))
+                            file.inputStream().use { it.copyTo(out) }
+                            out.flush()
+                        }
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
                 }
-                onDone("Downloaded ${file.name} to Mac")
+
+                if (sentTcp) {
+                    onDone("Downloaded ${file.name} to Mac")
+                } else if (PhoneLinkClient.isConnected()) {
+                    sendBytesOverBluetooth(file.name, file.readBytes(), onDone)
+                } else {
+                    onDone("Download failed: Mac unreachable")
+                }
             } catch (e: Exception) {
                 onDone("Download failed: ${e.message}")
             }
@@ -96,18 +112,71 @@ object FileTransferClient {
                     put("file_size", fileSize)
                 }.toString() + "\n"
 
-                Socket().use { sock ->
-                    sock.connect(InetSocketAddress(host, FILE_PORT), 5000)
-                    val out = sock.getOutputStream()
-                    out.write(header.toByteArray(Charsets.UTF_8))
-                    out.write(bytes)
-                    out.flush()
+                val sentTcp = if (host.isNotEmpty()) {
+                    runCatching {
+                        Socket().use { sock ->
+                            sock.connect(InetSocketAddress(host, FILE_PORT), 1500)
+                            val out = sock.getOutputStream()
+                            out.write(header.toByteArray(Charsets.UTF_8))
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
                 }
-                onDone("Sent $fileName to Mac")
+
+                if (sentTcp) {
+                    onDone("Sent $fileName to Mac")
+                } else if (PhoneLinkClient.isConnected()) {
+                    sendBytesOverBluetooth(fileName, bytes, onDone)
+                } else {
+                    onDone("File send failed: Mac unreachable")
+                }
             } catch (e: Exception) {
                 onDone("File send failed: ${e.message}")
             }
         }.start()
+    }
+
+    private fun sendBytesOverBluetooth(fileName: String, bytes: ByteArray, onDone: (String) -> Unit) {
+        val chunkSize = 24 * 1024
+        val total = maxOf(1, (bytes.size + chunkSize - 1) / chunkSize)
+        val tid = UUID.randomUUID().toString()
+        for (idx in 0 until total) {
+            val start = idx * chunkSize
+            val end = minOf(start + chunkSize, bytes.size)
+            val slice = bytes.copyOfRange(start, end)
+            val b64 = Base64.encodeToString(slice, Base64.NO_WRAP)
+            PhoneLinkClient.sendJsonLine(
+                Protocol.btFileChunk(tid, fileName, bytes.size.toLong(), idx, total, b64)
+            )
+            Thread.sleep(15)
+        }
+        onDone("Sent $fileName via Bluetooth")
+    }
+
+    fun saveIncomingBytes(context: Context, fileName: String, bytes: ByteArray) {
+        runCatching {
+            val safeName = File(fileName).name
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PhoneLink")
+                }
+                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PhoneLink")
+                dir.mkdirs()
+                FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
+            }
+            PhoneLinkClient.onStatusChanged?.invoke("Received file (BT): $safeName")
+        }
     }
 
     private fun handleIncomingFile(context: Context, sock: Socket) {

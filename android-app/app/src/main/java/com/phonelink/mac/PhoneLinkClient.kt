@@ -50,6 +50,7 @@ object PhoneLinkClient {
     private var activePlayer: MediaPlayer? = null
     private var activeVibrator: Vibrator? = null
     private var savedAlarmVolume: Int? = null
+    private val btFileBuffers = mutableMapOf<String, MutableMap<Int, ByteArray>>()
     @Volatile var isRinging: Boolean = false
         private set
 
@@ -301,9 +302,29 @@ object PhoneLinkClient {
             }
             "download_file" -> {
                 val path = payload.optString("path", "")
-                if (path.isNotEmpty() && currentHost.isNotEmpty()) {
+                if (path.isNotEmpty()) {
                     FileTransferClient.sendLocalFileToMac(currentHost, path) { msg ->
                         notifyStatus(msg)
+                    }
+                }
+            }
+            "bt_file_chunk" -> {
+                val tid = payload.optString("transfer_id")
+                val fileName = payload.optString("file_name", "file")
+                val idx = payload.optInt("chunk_index", 0)
+                val total = payload.optInt("total_chunks", 1)
+                val b64 = payload.optString("data_base64")
+                val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.DEFAULT) }.getOrNull()
+                if (tid.isNotEmpty() && bytes != null) {
+                    val map = btFileBuffers.getOrPut(tid) { mutableMapOf() }
+                    map[idx] = bytes
+                    if (map.size >= total) {
+                        btFileBuffers.remove(tid)
+                        val out = java.io.ByteArrayOutputStream()
+                        for (i in 0 until total) {
+                            map[i]?.let { out.write(it) }
+                        }
+                        FileTransferClient.saveIncomingBytes(context, fileName, out.toByteArray())
                     }
                 }
             }

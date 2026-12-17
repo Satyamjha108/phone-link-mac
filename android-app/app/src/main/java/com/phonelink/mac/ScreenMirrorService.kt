@@ -26,6 +26,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.util.Base64
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.BufferedOutputStream
@@ -65,6 +66,7 @@ class ScreenMirrorService : Service() {
 
     @Volatile private var currentTargetW = 480
     @Volatile private var currentTargetH = 854
+    @Volatile private var useBluetoothMirror = false
     private var currentDensity = 320
 
     override fun onCreate() {
@@ -92,7 +94,7 @@ class ScreenMirrorService : Service() {
         val host = intent?.getStringExtra(EXTRA_HOST).orEmpty()
         val audioOnly = intent?.getBooleanExtra(EXTRA_AUDIO_ONLY, false) ?: false
 
-        if (resultCode != Activity.RESULT_OK || data == null || host.isEmpty()) {
+        if (resultCode != Activity.RESULT_OK || data == null || (host.isEmpty() && !PhoneLinkClient.isConnected())) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -134,7 +136,8 @@ class ScreenMirrorService : Service() {
             val image = runCatching { ir.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             try {
                 val now = System.currentTimeMillis()
-                if (!running.get() || now - lastFrameTimeMs < 45) return@setOnImageAvailableListener
+                val minInterval = if (useBluetoothMirror) 140L else 45L
+                if (!running.get() || now - lastFrameTimeMs < minInterval) return@setOnImageAvailableListener
                 lastFrameTimeMs = now
 
                 val curW = currentTargetW
@@ -152,15 +155,21 @@ class ScreenMirrorService : Service() {
                 val cropped = if (rowPadding > 0) Bitmap.createBitmap(bmp, 0, 0, curW, curH) else bmp
 
                 val baos = ByteArrayOutputStream()
-                cropped.compress(Bitmap.CompressFormat.JPEG, 65, baos)
+                val quality = if (useBluetoothMirror) 42 else 65
+                cropped.compress(Bitmap.CompressFormat.JPEG, quality, baos)
                 if (cropped !== bmp) cropped.recycle()
                 bmp.recycle()
 
                 val bytes = baos.toByteArray()
-                outStream?.apply {
-                    writeInt(bytes.size)
-                    write(bytes)
-                    flush()
+                if (useBluetoothMirror) {
+                    val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    PhoneLinkClient.sendJsonLine(Protocol.btScreenFrame(b64))
+                } else {
+                    outStream?.apply {
+                        writeInt(bytes.size)
+                        write(bytes)
+                        flush()
+                    }
                 }
             } catch (e: Exception) {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen mirror ended: ${e.message}")
@@ -217,11 +226,29 @@ class ScreenMirrorService : Service() {
 
         Thread {
             try {
-                val sock = Socket()
-                sock.tcpNoDelay = true
-                sock.connect(InetSocketAddress(host, MIRROR_PORT), 5000)
-                socket = sock
-                outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 65536))
+                val connectedTcp = if (host.isNotEmpty()) {
+                    runCatching {
+                        val sock = Socket()
+                        sock.tcpNoDelay = true
+                        sock.connect(InetSocketAddress(host, MIRROR_PORT), 1800)
+                        socket = sock
+                        outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 65536))
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+
+                if (!connectedTcp) {
+                    if (!PhoneLinkClient.isConnected()) {
+                        PhoneLinkClient.onStatusChanged?.invoke("Screen mirror failed: Mac unreachable")
+                        stopSelf()
+                        return@Thread
+                    }
+                    useBluetoothMirror = true
+                } else {
+                    useBluetoothMirror = false
+                }
 
                 val reader = createReader(initW, initH)
                 imageReader = reader
@@ -236,9 +263,11 @@ class ScreenMirrorService : Service() {
                     null,
                     bgHandler
                 )
-                PhoneLinkClient.onStatusChanged?.invoke("Screen & audio -> $host")
+                PhoneLinkClient.onStatusChanged?.invoke(
+                    if (useBluetoothMirror) "Screen mirroring via Bluetooth" else "Screen & audio -> $host"
+                )
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (!useBluetoothMirror && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startInternalAudioStream(projection, host)
                 }
             } catch (e: Exception) {

@@ -31,6 +31,8 @@ public enum WireMessageType: String, Codable, Sendable {
     case otpDetected = "otp_detected"
     case focusSync = "focus_sync"
     case requestCameraSnap = "request_camera_snap"
+    case btScreenFrame = "bt_screen_frame"
+    case btFileChunk = "bt_file_chunk"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -344,6 +346,35 @@ public struct FocusSyncPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct BtScreenFramePayload: Codable, Sendable, Equatable {
+    public let jpegBase64: String
+    enum CodingKeys: String, CodingKey { case jpegBase64 = "jpeg_base64" }
+    public init(jpegBase64: String) { self.jpegBase64 = jpegBase64 }
+}
+
+public struct BtFileChunkPayload: Codable, Sendable, Equatable {
+    public let transferId: String
+    public let fileName: String
+    public let fileSize: Int64
+    public let chunkIndex: Int
+    public let totalChunks: Int
+    public let dataBase64: String
+
+    enum CodingKeys: String, CodingKey {
+        case transferId = "transfer_id"
+        case fileName = "file_name"
+        case fileSize = "file_size"
+        case chunkIndex = "chunk_index"
+        case totalChunks = "total_chunks"
+        case dataBase64 = "data_base64"
+    }
+
+    public init(transferId: String, fileName: String, fileSize: Int64, chunkIndex: Int, totalChunks: Int, dataBase64: String) {
+        self.transferId = transferId; self.fileName = fileName; self.fileSize = fileSize
+        self.chunkIndex = chunkIndex; self.totalChunks = totalChunks; self.dataBase64 = dataBase64
+    }
+}
+
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
     public init(id: String) { self.id = id }
@@ -384,6 +415,8 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case clipboardUpdate(timestamp: Int64, payload: ClipboardPayload)
     case filesList(timestamp: Int64, payload: FilesListPayload)
     case otpDetected(timestamp: Int64, payload: OtpDetectedPayload)
+    case btScreenFrame(timestamp: Int64, payload: BtScreenFramePayload)
+    case btFileChunk(timestamp: Int64, payload: BtFileChunkPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -443,6 +476,12 @@ public enum WireCodec {
         case .otpDetected:
             let env = try decoder.decode(WireEnvelope<OtpDetectedPayload>.self, from: lineData)
             return .otpDetected(timestamp: env.timestamp, payload: env.payload)
+        case .btScreenFrame:
+            let env = try decoder.decode(WireEnvelope<BtScreenFramePayload>.self, from: lineData)
+            return .btScreenFrame(timestamp: env.timestamp, payload: env.payload)
+        case .btFileChunk:
+            let env = try decoder.decode(WireEnvelope<BtFileChunkPayload>.self, from: lineData)
+            return .btFileChunk(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:
