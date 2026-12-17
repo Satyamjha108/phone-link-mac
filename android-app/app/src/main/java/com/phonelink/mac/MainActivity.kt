@@ -44,12 +44,12 @@ class MainActivity : AppCompatActivity() {
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
         if (host.isEmpty()) {
-            statusText.text = "Status: Connect to Mac first before sending files"
+            updateStatus("Connect to Mac first before sending files", "#F59E0B")
             return@registerForActivityResult
         }
         uris.forEach { uri ->
             FileTransferClient.sendFileToMac(this, host, uri) { msg ->
-                runOnUiThread { statusText.text = "Status: $msg" }
+                runOnUiThread { updateStatus(msg, "#10B981") }
             }
         }
     }
@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity() {
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
         if (success && uri != null && host.isNotEmpty()) {
             FileTransferClient.sendFileToMac(this, host, uri) { msg ->
-                runOnUiThread { statusText.text = "Status: Scan sent! $msg" }
+                runOnUiThread { updateStatus("Scan sent! $msg", "#10B981") }
             }
         }
     }
@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra(ScreenMirrorService.EXTRA_HOST, host)
             }
             runCatching { ContextCompat.startForegroundService(this, intent) }
-            statusText.text = "Status: Casting phone screen to Mac"
+            updateStatus("Casting phone screen to Mac", "#A78BFA")
         }
     }
 
@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
 
         val rootBg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#060A15"), Color.parseColor("#120D29"), Color.parseColor("#071622"))
+            intArrayOf(Color.parseColor("#070B14"), Color.parseColor("#0E1526"), Color.parseColor("#07131E"))
         )
 
         val scroll = ScrollView(this).apply {
@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(44, 68, 44, 48)
+            setPadding(40, 64, 40, 48)
         }
 
         // Pro Admin Header Card
@@ -100,7 +100,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(28, 24, 28, 24)
-            background = glassCardDrawable("#131D35", "#334770")
+            background = cardDrawable("#11192C", "#253454")
         }
         val avatar = TextView(this).apply {
             text = "SK"
@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         }
         val headerInfo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 0, 0, 0)
+            setPadding(26, 0, 0, 0)
         }
         val title = TextView(this).apply {
             text = "Phone Link for Mac"
@@ -126,14 +126,14 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         }
         val adminSubtitle = TextView(this).apply {
-            text = "Admin: Satyam Kumar  •  v3.0 Pro"
+            text = "Admin: Satyam Kumar  •  v3.1 Pro"
             textSize = 12.5f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 4, 0, 0)
         }
         val privacyTag = TextView(this).apply {
-            text = "Local Wi-Fi Sync • Auto-OTP • Focus Sync"
-            textSize = 11.5f
+            text = "Local Wi-Fi • Auto-OTP • Screen Cast • Focus"
+            textSize = 11f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, 2, 0, 0)
         }
@@ -144,14 +144,15 @@ class MainActivity : AppCompatActivity() {
         headerCard.addView(headerInfo)
 
         statusText = TextView(this).apply {
-            text = "Status: Disconnected"
+            text = "●  Status: Disconnected"
             textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(24, 18, 24, 18)
-            background = glassCardDrawable("#111A30", "#2A3A5C")
+            setPadding(26, 18, 26, 18)
+            background = cardDrawable("#0F172A", "#1E293B")
         }
 
-        stopRingBtn = styledButton("STOP FIND MY PHONE RINGING", "#DC2626") {
+        stopRingBtn = gradientButton("STOP FIND MY PHONE RINGING", "#EF4444", "#B91C1C") {
             PhoneLinkClient.stopRingtone(this)
         }.apply {
             visibility = if (PhoneLinkClient.isRinging) View.VISIBLE else View.GONE
@@ -160,22 +161,22 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("phone_link_ui", Context.MODE_PRIVATE)
         val inputCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(30, 24, 30, 28)
-            background = glassCardDrawable("#131D35", "#293856")
+            setPadding(28, 24, 28, 26)
+            background = cardDrawable("#11192C", "#22314F")
         }
-        inputCard.addView(sectionLabel("CONNECTION"))
+        inputCard.addView(sectionLabel("PAIR & CONNECT", "#38BDF8"))
 
         hostInput = styledInput("Mac IP (e.g. 192.168.1.42)", prefs.getString("host", "") ?: "")
         portInput = styledInput("Port (default 48721)", prefs.getString("port", "48721") ?: "48721")
         pinInput = styledInput("6-digit Pairing PIN", prefs.getString("pin", "") ?: "")
 
-        val connectBtn = styledButton("Connect to Mac", "#0EA5E9") {
+        val connectBtn = gradientButton("Connect to Mac", "#0EA5E9", "#2563EB") {
             val host = hostInput.text.toString().trim()
             val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
             val pin = pinInput.text.toString().trim()
             if (host.isEmpty()) {
-                statusText.text = "Status: Enter your Mac's IP address first"
-                return@styledButton
+                updateStatus("Enter your Mac's IP address first", "#F59E0B")
+                return@gradientButton
             }
             prefs.edit().putString("host", host).putString("port", "$port").putString("pin", pin).apply()
 
@@ -187,34 +188,36 @@ class MainActivity : AppCompatActivity() {
             try {
                 ContextCompat.startForegroundService(this@MainActivity, svcIntent)
             } catch (e: Exception) {
-                statusText.text = "Status: Could not start service (${e.message})"
+                updateStatus("Could not start service (${e.message})", "#EF4444")
             }
         }
 
-        val disconnectBtn = styledButton("Disconnect", "#334155") {
+        val disconnectBtn = gradientButton("Disconnect", "#334155", "#1E293B") {
             runCatching {
                 stopService(Intent(this@MainActivity, PhoneLinkForegroundService::class.java))
             }
         }
 
         inputCard.addView(hostInput)
+        inputCard.addView(spacer(10))
         inputCard.addView(portInput)
+        inputCard.addView(spacer(10))
         inputCard.addView(pinInput)
         inputCard.addView(connectBtn)
         inputCard.addView(disconnectBtn)
 
         val toolsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(30, 24, 30, 28)
-            background = glassCardDrawable("#131D35", "#293856")
+            setPadding(28, 24, 28, 26)
+            background = cardDrawable("#11192C", "#22314F")
         }
-        toolsCard.addView(sectionLabel("CAST, SCAN & TRANSFER"))
+        toolsCard.addView(sectionLabel("CAST, SCAN & SHARE", "#A78BFA"))
 
-        val screenCastBtn = styledButton("Start Screen Share (Cast to Mac)", "#7C3AED") {
+        val screenCastBtn = gradientButton("Cast Phone Screen to Mac", "#8B5CF6", "#6366F1") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
             if (host.isEmpty()) {
-                statusText.text = "Status: Connect to Mac first before casting screen"
-                return@styledButton
+                updateStatus("Connect to Mac first before casting screen", "#F59E0B")
+                return@gradientButton
             }
             runCatching {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -222,23 +225,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val snapDocBtn = styledButton("Snap Document / Photo -> Mac", "#0284C7") {
+        val snapDocBtn = gradientButton("Snap Document / Photo -> Mac", "#06B6D4", "#0284C7") {
             launchCameraSnap()
         }
 
-        val sendFileBtn = styledButton("Send File / Photo to Mac", "#4F46E5") {
+        val sendFileBtn = gradientButton("Send File / Photo to Mac", "#6366F1", "#4F46E5") {
             runCatching { filePicker.launch(arrayOf("*/*")) }
         }
 
-        val sendClipBtn = styledButton("Send Phone Clipboard -> Mac", "#0F766E") {
+        val sendClipBtn = gradientButton("Send Clipboard -> Mac", "#10B981", "#059669") {
             runCatching {
                 val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cb.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
                 if (text.isNotEmpty()) {
                     PhoneLinkClient.sendJsonLine(Protocol.clipboardUpdate(text))
-                    statusText.text = "Status: Sent clipboard to Mac"
+                    updateStatus("Sent clipboard to Mac", "#10B981")
                 } else {
-                    statusText.text = "Status: Clipboard is empty"
+                    updateStatus("Clipboard is empty", "#F59E0B")
                 }
             }
         }
@@ -250,24 +253,24 @@ class MainActivity : AppCompatActivity() {
 
         val permsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(30, 24, 30, 28)
-            background = glassCardDrawable("#131D35", "#293856")
+            setPadding(28, 24, 28, 26)
+            background = cardDrawable("#11192C", "#22314F")
         }
-        permsCard.addView(sectionLabel("PERMISSIONS & SETUP"))
+        permsCard.addView(sectionLabel("PERMISSIONS & SETUP", "#34D399"))
 
-        val notifAccessBtn = styledButton("1. Enable Notification Access", "#1E293B") {
+        val notifAccessBtn = gradientButton("1. Enable Notification Access", "#1E293B", "#1E293B") {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
 
-        val permsBtn = styledButton("2. Grant Calls, SMS, Camera & Photos", "#1E293B") {
+        val permsBtn = gradientButton("2. Grant Calls, SMS, Camera & Photos", "#1E293B", "#1E293B") {
             requestNeededPermissions()
         }
 
-        val accessBtn = styledButton("3. Enable Remote Touch Control (Accessibility)", "#1E293B") {
+        val accessBtn = gradientButton("3. Enable Remote Touch Control", "#1E293B", "#1E293B") {
             runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
 
-        val allFilesBtn = styledButton("4. Grant All Files Access (File Explorer)", "#1E293B") {
+        val allFilesBtn = gradientButton("4. Grant All Files Access", "#1E293B", "#1E293B") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 runCatching {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
@@ -280,7 +283,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val dndAccessBtn = styledButton("5. Grant DND Access (Focus Mode Sync)", "#1E293B") {
+        val dndAccessBtn = gradientButton("5. Grant DND Access (Focus Sync)", "#1E293B", "#1E293B") {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         }
 
@@ -291,29 +294,36 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(dndAccessBtn)
 
         val footer = TextView(this).apply {
-            text = "Admin: Satyam Kumar • Phone Link for Mac v3.0"
-            textSize = 12.5f
+            text = "Admin: Satyam Kumar • Phone Link for Mac v3.1"
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, 32, 0, 16)
+            setPadding(0, 28, 0, 16)
         }
 
         rootLayout.addView(headerCard)
-        rootLayout.addView(spacer(18))
+        rootLayout.addView(spacer(16))
         rootLayout.addView(statusText)
         rootLayout.addView(stopRingBtn)
-        rootLayout.addView(spacer(20))
+        rootLayout.addView(spacer(18))
         rootLayout.addView(inputCard)
-        rootLayout.addView(spacer(20))
+        rootLayout.addView(spacer(18))
         rootLayout.addView(toolsCard)
-        rootLayout.addView(spacer(20))
+        rootLayout.addView(spacer(18))
         rootLayout.addView(permsCard)
         rootLayout.addView(footer)
         scroll.addView(rootLayout)
         setContentView(scroll)
 
         PhoneLinkClient.onStatusChanged = { status ->
-            runOnUiThread { statusText.text = "Status: $status" }
+            runOnUiThread {
+                val color = when {
+                    status.contains("Connected") -> "#10B981"
+                    status.contains("rejected") || status.contains("failed") -> "#EF4444"
+                    else -> "#38BDF8"
+                }
+                updateStatus(status, color)
+            }
         }
         PhoneLinkClient.onRingStateChanged = { ringing ->
             runOnUiThread { stopRingBtn.visibility = if (ringing) View.VISIBLE else View.GONE }
@@ -325,10 +335,15 @@ class MainActivity : AppCompatActivity() {
         startBonjourDiscovery()
     }
 
+    private fun updateStatus(msg: String, hexColor: String) {
+        statusText.text = "●  $msg"
+        statusText.setTextColor(Color.parseColor(hexColor))
+    }
+
     private fun launchCameraSnap() {
         val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
         if (host.isEmpty()) {
-            statusText.text = "Status: Connect to Mac first before snapping a document"
+            updateStatus("Connect to Mac first before snapping a document", "#F59E0B")
             return
         }
         runCatching {
@@ -337,24 +352,24 @@ class MainActivity : AppCompatActivity() {
             pendingCameraUri = uri
             cameraLauncher.launch(uri)
         }.onFailure {
-            statusText.text = "Status: Grant Camera permission first (${it.message})"
+            updateStatus("Grant Camera permission first (${it.message})", "#EF4444")
         }
     }
 
-    private fun sectionLabel(title: String): TextView {
+    private fun sectionLabel(title: String, hexColor: String): TextView {
         return TextView(this).apply {
             text = title
-            textSize = 11f
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.08f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, 0, 0, 12)
+            setTextColor(Color.parseColor(hexColor))
+            setPadding(0, 0, 0, 14)
         }
     }
 
-    private fun glassCardDrawable(fillHex: String, strokeHex: String): GradientDrawable {
+    private fun cardDrawable(fillHex: String, strokeHex: String): GradientDrawable {
         return GradientDrawable().apply {
-            cornerRadius = 36f
+            cornerRadius = 32f
             setColor(Color.parseColor(fillHex))
             setStroke(2, Color.parseColor(strokeHex))
         }
@@ -366,23 +381,31 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
             setText(initial)
-            setPadding(24, 22, 24, 22)
+            setPadding(28, 24, 28, 24)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.parseColor("#0A101F"))
+                setStroke(2, Color.parseColor("#1E293B"))
+            }
         }
     }
 
-    private fun styledButton(label: String, bgHex: String, onClick: () -> Unit): Button {
+    private fun gradientButton(label: String, startHex: String, endHex: String, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = label
             setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
             isAllCaps = false
-            background = GradientDrawable().apply {
-                cornerRadius = 24f
-                setColor(Color.parseColor(bgHex))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
+            ).apply {
+                cornerRadius = 22f
             }
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 12, 0, 0) }
+            ).apply { setMargins(0, 14, 0, 0) }
             layoutParams = lp
             setOnClickListener { onClick() }
         }
@@ -418,7 +441,7 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            statusText.text = "Status: All permissions granted!"
+            updateStatus("All permissions granted!", "#10B981")
         } else {
             runCatching {
                 ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)

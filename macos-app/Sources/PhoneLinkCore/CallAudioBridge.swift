@@ -6,7 +6,7 @@ import IOBluetooth
 public final class CallAudioBridge: @unchecked Sendable {
     public static let audioPort: UInt16 = 48722
 
-    private let queue = DispatchQueue(label: "com.phonelink.mac.audio")
+    private let queue = DispatchQueue(label: "com.phonelink.mac.audio", qos: .userInitiated)
     private var listener: NWListener?
     private var connection: NWConnection?
 
@@ -23,16 +23,24 @@ public final class CallAudioBridge: @unchecked Sendable {
         interleaved: true
     )!
 
+    private let playFormat = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32,
+        sampleRate: 16_000,
+        channels: 1,
+        interleaved: false
+    )!
+
     public init() {}
 
     public func start() {
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
-            guard let self else { return }
+        // Request mic permission asynchronously; never block caller or main thread
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+            guard let self, granted else { return }
             self.queue.async { [weak self] in
                 guard let self, !self.isRunning else { return }
                 self.isRunning = true
                 self.startListener()
-                self.startAudioEngine()
+                self.startAudioEngineSafely()
             }
         }
     }
@@ -45,9 +53,11 @@ public final class CallAudioBridge: @unchecked Sendable {
             self.connection = nil
             self.listener?.cancel()
             self.listener = nil
-            self.engine?.inputNode.removeTap(onBus: 0)
-            self.playerNode?.stop()
-            self.engine?.stop()
+            if let engine = self.engine {
+                engine.inputNode.removeTap(onBus: 0)
+                self.playerNode?.stop()
+                engine.stop()
+            }
             self.engine = nil
             self.playerNode = nil
             self.converterToWire = nil
@@ -58,7 +68,7 @@ public final class CallAudioBridge: @unchecked Sendable {
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
-            let port = NWEndpoint.Port(rawValue: Self.audioPort)!
+            guard let port = NWEndpoint.Port(rawValue: Self.audioPort) else { return }
             let listener = try NWListener(using: params, on: port)
             listener.newConnectionHandler = { [weak self] conn in
                 self?.handleConnection(conn)
@@ -66,7 +76,7 @@ public final class CallAudioBridge: @unchecked Sendable {
             listener.start(queue: queue)
             self.listener = listener
         } catch {
-            // Port busy or unavailable
+            // Port busy
         }
     }
 
@@ -81,28 +91,25 @@ public final class CallAudioBridge: @unchecked Sendable {
         conn.start(queue: queue)
     }
 
-    private func startAudioEngine() {
+    private func startAudioEngineSafely() {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
 
         let mainMixer = engine.mainMixerNode
-        let outputFormat = mainMixer.outputFormat(forBus: 0)
-        // Connect player using float32 format matching mixer
-        let playFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: 16_000,
-            channels: 1,
-            interleaved: false
-        )!
         engine.connect(player, to: mainMixer, format: playFormat)
 
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
-        if inputFormat.sampleRate > 0 && inputFormat.channelCount > 0 {
-            self.converterToWire = AVAudioConverter(from: inputFormat, to: wireFormat)
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
-                self?.processMicBuffer(buffer)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            return
+        }
+
+        self.converterToWire = AVAudioConverter(from: inputFormat, to: wireFormat)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+            guard let self, self.isRunning else { return }
+            self.queue.async {
+                self.processMicBuffer(buffer)
             }
         }
 
@@ -112,15 +119,16 @@ public final class CallAudioBridge: @unchecked Sendable {
             self.engine = engine
             self.playerNode = player
         } catch {
-            _ = outputFormat
+            inputNode.removeTap(onBus: 0)
+            self.converterToWire = nil
         }
     }
 
     private func processMicBuffer(_ buffer: AVAudioPCMBuffer) {
         guard isRunning, !isMicMuted, let conn = connection, let converter = converterToWire else { return }
-        let ratio = wireFormat.sampleRate / buffer.format.sampleRate
+        let ratio = wireFormat.sampleRate / max(buffer.format.sampleRate, 1)
         let outFrames = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
-        guard let outBuffer = AVAudioPCMBuffer(pcmFormat: wireFormat, frameCapacity: outFrames) else { return }
+        guard outFrames > 0, let outBuffer = AVAudioPCMBuffer(pcmFormat: wireFormat, frameCapacity: outFrames) else { return }
 
         var error: NSError?
         var consumed = false
@@ -153,15 +161,9 @@ public final class CallAudioBridge: @unchecked Sendable {
     }
 
     private func playWirePCM(_ data: Data) {
-        guard let player = playerNode, let engine = engine, engine.isRunning else { return }
+        guard isRunning, let player = playerNode, let engine = engine, engine.isRunning else { return }
         let sampleCount = data.count / 2
         guard sampleCount > 0 else { return }
-        let playFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: 16_000,
-            channels: 1,
-            interleaved: false
-        )!
         guard let pcmBuffer = AVAudioPCMBuffer(pcmFormat: playFormat, frameCapacity: AVAudioFrameCount(sampleCount)),
               let floatData = pcmBuffer.floatChannelData else { return }
 

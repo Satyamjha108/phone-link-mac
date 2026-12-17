@@ -7,9 +7,9 @@ struct PhoneLinkMacApp: App {
     @StateObject private var uiState = DashboardUIState()
 
     var body: some Scene {
-        WindowGroup("Phone Link for Mac") {
+        Window("Phone Link for Mac", id: "main") {
             ContentView(store: store, uiState: uiState)
-                .frame(minWidth: 920, minHeight: 640)
+                .frame(minWidth: 940, minHeight: 650)
         }
         .windowStyle(.hiddenTitleBar)
 

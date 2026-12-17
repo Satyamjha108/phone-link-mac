@@ -33,7 +33,11 @@ enum DashboardTab: String, CaseIterable, Identifiable {
 }
 
 final class DashboardUIState: ObservableObject {
-    @Published var selectedTab: DashboardTab = .home
+    @Published var selectedTab: DashboardTab {
+        didSet {
+            UserDefaults.standard.set(selectedTab.rawValue, forKey: "com.phonelink.mac.selectedTab")
+        }
+    }
     @Published var searchText: String = ""
     @Published var contactSearch: String = ""
     @Published var dialNumber: String = ""
@@ -42,32 +46,40 @@ final class DashboardUIState: ObservableObject {
     @Published var isComposingNewSms: Bool = false
     @Published var replyMessage: String = ""
     @Published var isDropTargeted: Bool = false
+
+    init() {
+        let saved = UserDefaults.standard.string(forKey: "com.phonelink.mac.selectedTab") ?? ""
+        self.selectedTab = DashboardTab(rawValue: saved) ?? .home
+    }
 }
 
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 18
+    var cornerRadius: CGFloat = 16
     let content: Content
 
-    init(cornerRadius: CGFloat = 18, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 16, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.content = content()
     }
 
     var body: some View {
         content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .background(
+                Color(red: 0.08, green: 0.11, blue: 0.18).opacity(0.92),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [.white.opacity(0.42), .cyan.opacity(0.18), .white.opacity(0.06)],
+                            colors: [.white.opacity(0.16), .cyan.opacity(0.12), .white.opacity(0.05)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 1
                     )
             )
-            .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+            .shadow(color: .black.opacity(0.22), radius: 8, x: 0, y: 4)
     }
 }
 
@@ -77,41 +89,23 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // Deep Fluid Liquid Glass backdrop with ambient glow orbs
+            // Crisp, GPU-friendly dark slate gradient (zero live blur lag)
             LinearGradient(
                 colors: [
-                    Color(red: 0.05, green: 0.07, blue: 0.16),
-                    Color(red: 0.10, green: 0.07, blue: 0.22),
-                    Color(red: 0.04, green: 0.11, blue: 0.18)
+                    Color(red: 0.04, green: 0.06, blue: 0.11),
+                    Color(red: 0.07, green: 0.08, blue: 0.16),
+                    Color(red: 0.04, green: 0.09, blue: 0.14)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .ignoresSafeArea()
 
-            Circle()
-                .fill(Color.cyan.opacity(0.22))
-                .frame(width: 420, height: 420)
-                .blur(radius: 110)
-                .offset(x: -260, y: -180)
-
-            Circle()
-                .fill(Color.indigo.opacity(0.26))
-                .frame(width: 460, height: 460)
-                .blur(radius: 120)
-                .offset(x: 280, y: 200)
-
-            Circle()
-                .fill(Color.mint.opacity(0.14))
-                .frame(width: 340, height: 340)
-                .blur(radius: 100)
-                .offset(x: 180, y: -220)
-
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 sidebar
-                    .frame(width: 236)
+                    .frame(width: 232)
 
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     topCommandBar
 
                     if let alert = store.batteryAlertMessage {
@@ -122,7 +116,7 @@ struct ContentView: View {
                         activeCallBanner(call)
                     }
 
-                    GlassCard(cornerRadius: 20) {
+                    GlassCard(cornerRadius: 18) {
                         Group {
                             switch uiState.selectedTab {
                             case .home:
@@ -148,11 +142,10 @@ struct ContentView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: uiState.selectedTab)
                     }
                 }
             }
-            .padding(14)
+            .padding(12)
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -282,9 +275,7 @@ struct ContentView: View {
                     VStack(spacing: 4) {
                         ForEach(DashboardTab.allCases) { tab in
                             Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                    uiState.selectedTab = tab
-                                }
+                                uiState.selectedTab = tab
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: tab.icon)
@@ -334,7 +325,7 @@ struct ContentView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.cyan)
                             }
-                            Text("Admin • Phone Link v3.0")
+                            Text("Admin • Phone Link v3.1")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -962,9 +953,21 @@ struct ContentView: View {
             Divider().opacity(0.3)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text("Recent Calls")
-                    .font(.headline)
-                    .padding()
+                HStack {
+                    Text("Recent Calls")
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label(store.bluetoothDeviceName != nil ? "BT Connected" : "Bluetooth Settings", systemImage: "wave.3.right.circle.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(store.bluetoothDeviceName != nil ? .green : .cyan)
+                }
+                .padding()
                 Divider().opacity(0.3)
                 if store.callHistory.isEmpty {
                     ContentUnavailableView("No Calls Yet", systemImage: "phone.down")
@@ -1382,7 +1385,7 @@ struct ContentView: View {
                 Button("New PIN") { store.regeneratePin() }
             }
 
-            Text("Admin: Satyam Kumar • Phone Link for Mac v3.0")
+            Text("Admin: Satyam Kumar • Phone Link for Mac v3.1")
                 .font(.footnote.bold())
                 .foregroundStyle(.cyan)
                 .padding(.top, 8)

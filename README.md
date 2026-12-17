@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Stack-SwiftUI%20%7C%20Kotlin-6366f1?style=for-the-badge" alt="Stack: SwiftUI | Kotlin" />
     <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="License: MIT" />
     <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v2.2.0-f59e0b?style=for-the-badge" alt="Latest Release v2.2.0" />
+      <img src="https://img.shields.io/badge/Release-v3.1.0-f59e0b?style=for-the-badge" alt="Latest Release v3.1.0" />
     </a>
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi%20%E2%80%A2%20Zero%20Cloud-14b8a6?style=for-the-badge" alt="100% Local Wi-Fi • Zero Cloud" />
   </p>
