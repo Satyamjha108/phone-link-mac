@@ -26,20 +26,20 @@ jobs:
       - name: Build release PhoneLinkWin.exe
         run: cargo build --release --manifest-path windows-app/Cargo.toml
 
-      - name: Stage PhoneLinkWin.exe
+      - name: Stage PhoneLinkWin-Beta.exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist
-          Copy-Item windows-app/target/release/PhoneLinkWin.exe dist/PhoneLinkWin.exe
-          Get-Item dist/PhoneLinkWin.exe
+          Copy-Item windows-app/target/release/PhoneLinkWin.exe dist/PhoneLinkWin-Beta.exe
+          Get-Item dist/PhoneLinkWin-Beta.exe
 
-      - name: Upload PhoneLinkWin.exe artifact
+      - name: Upload PhoneLinkWin-Beta.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PhoneLinkWin
-          path: dist/PhoneLinkWin.exe
+          name: PhoneLinkWin-Beta
+          path: dist/PhoneLinkWin-Beta.exe
 
-      - name: Attach PhoneLinkWin.exe to v1.0.0 Release
+      - name: Attach PhoneLinkWin-Beta.exe to v1.0.0 Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload v1.0.0 dist/PhoneLinkWin.exe --clobber
+        run: gh release upload v1.0.0 dist/PhoneLinkWin-Beta.exe --clobber

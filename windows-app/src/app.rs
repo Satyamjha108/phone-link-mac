@@ -193,7 +193,7 @@ impl eframe::App for PhoneLinkWinApp {
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     ui.add_space(6.0);
-                    ui.small("Admin: Satyam Kumar • v1.0");
+                    ui.small("Admin: Satyam Kumar • v1.0 (Beta)");
                     let mut p_lock = privacy_lock;
                     if ui.checkbox(&mut p_lock, "Privacy Lock").changed() {
                         self.backend.state.lock().unwrap().privacy_hide_previews = p_lock;
