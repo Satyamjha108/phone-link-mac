@@ -254,6 +254,9 @@ struct ContentView: View {
                         Text("Wi-Fi Port \(store.listeningPort)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Text(store.bluetoothServerStatus)
+                            .font(.caption2)
+                            .foregroundStyle(.cyan.opacity(0.85))
                     }
 
                     if let bt = store.bluetoothDeviceName {

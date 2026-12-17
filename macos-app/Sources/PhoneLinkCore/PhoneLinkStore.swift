@@ -34,6 +34,7 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var batteryLevel: Int?
     @Published public var isCharging: Bool = false
     @Published public var bluetoothDeviceName: String?
+    @Published public var bluetoothServerStatus: String = "Starting BT..."
 
     @Published public var notifications: [PhoneNotification] = []
     @Published public var callHistory: [PhoneCallEvent] = []
@@ -528,6 +529,10 @@ public final class PhoneLinkStore: ObservableObject {
 extension PhoneLinkStore: PhoneLinkServerDelegate {
     nonisolated public func serverDidUpdateListeningPort(_ port: UInt16) {
         Task { @MainActor in self.listeningPort = port }
+    }
+
+    nonisolated public func serverDidUpdateBluetoothStatus(_ status: String) {
+        Task { @MainActor in self.bluetoothServerStatus = status }
     }
 
     nonisolated public func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?) {

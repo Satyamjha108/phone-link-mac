@@ -107,17 +107,25 @@ object PhoneLinkClient {
                 // 2. Automatic Bluetooth RFCOMM Fallback if Wi-Fi failed or is unavailable
                 if (running.get() && !connectedAny) {
                     notifyStatus("Wi-Fi unavailable — trying Bluetooth...")
-                    val btOk = BluetoothTransport.connectToPairedMac(appContext, null) { btReader, btWriter, btName ->
+                    var lastBtMsg: String? = null
+                    val btOk = BluetoothTransport.connectToPairedMac(
+                        context = appContext,
+                        preferredAddress = null,
+                        onStatus = { msg ->
+                            lastBtMsg = msg
+                            notifyStatus(msg)
+                        }
+                    ) { btReader, btWriter, btName ->
                         writer = btWriter
                         val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
                         sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
-                        notifyStatus("Connected via Bluetooth ($btName)")
+                        notifyStatus("Bluetooth linked — authenticating ($btName)...")
                         while (running.get()) {
                             val line = btReader.readLine() ?: break
                             handleIncomingLine(appContext, line)
                         }
                     }
-                    if (!btOk) {
+                    if (!btOk && lastBtMsg == null) {
                         notifyStatus("Disconnected (Wi-Fi & Bluetooth unreachable)")
                     }
                     connected.set(false)

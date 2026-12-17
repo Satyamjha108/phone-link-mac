@@ -4,6 +4,7 @@ import Darwin
 
 public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
     func serverDidUpdateListeningPort(_ port: UInt16)
+    func serverDidUpdateBluetoothStatus(_ status: String)
     func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?)
     func serverDidRejectPairing(deviceName: String)
     func serverDidDisconnect()
@@ -351,6 +352,10 @@ public final class PhoneLinkServer: @unchecked Sendable {
 }
 
 extension PhoneLinkServer: BluetoothServerDelegate {
+    public func bluetoothDidUpdateStatus(_ status: String) {
+        delegate?.serverDidUpdateBluetoothStatus(status)
+    }
+
     public func bluetoothDidConnect(deviceName: String) {
         queue.async {
             self.isBluetoothActive = true

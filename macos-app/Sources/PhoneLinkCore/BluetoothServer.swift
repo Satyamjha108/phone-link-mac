@@ -2,6 +2,7 @@ import Foundation
 import IOBluetooth
 
 public protocol BluetoothServerDelegate: AnyObject, Sendable {
+    func bluetoothDidUpdateStatus(_ status: String)
     func bluetoothDidConnect(deviceName: String)
     func bluetoothDidDisconnect()
     func bluetoothDidReceiveLine(_ lineData: Data)
@@ -32,16 +33,24 @@ public final class BluetoothServer: NSObject, @unchecked Sendable {
             let l2capUUID = IOBluetoothSDPUUID(uuid16: 0x0100)
             let rfcommUUID = IOBluetoothSDPUUID(uuid16: 0x0003)
 
-            let serviceDict: [String: Any] = [
-                "0001 - ServiceClassIDList": [customUUID, sppUUID],
-                "0004 - ProtocolDescriptorList": [
-                    [l2capUUID],
-                    [rfcommUUID, NSNumber(value: 1)]
-                ],
-                "0100 - ServiceName*": Self.customServiceName
-            ]
+            var publishedRecord: IOBluetoothSDPServiceRecord?
+            for candidateChannel in 1...8 {
+                let serviceDict: [String: Any] = [
+                    "0001 - ServiceClassIDList": [customUUID, sppUUID],
+                    "0004 - ProtocolDescriptorList": [
+                        [l2capUUID],
+                        [rfcommUUID, NSNumber(value: candidateChannel)]
+                    ],
+                    "0100 - ServiceName*": Self.customServiceName
+                ]
+                if let record = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: serviceDict) {
+                    publishedRecord = record
+                    break
+                }
+            }
 
-            guard let record = IOBluetoothSDPServiceRecord.publishedServiceRecord(with: serviceDict) else {
+            guard let record = publishedRecord else {
+                self.delegate?.bluetoothDidUpdateStatus("BT SDP Blocked (Check Privacy)")
                 return
             }
             self.sdpServiceRecord = record
@@ -55,6 +64,11 @@ public final class BluetoothServer: NSObject, @unchecked Sendable {
                 withChannelID: channelID,
                 direction: kIOBluetoothUserNotificationChannelDirectionIncoming
             )
+            if self.rfcommNotification != nil {
+                self.delegate?.bluetoothDidUpdateStatus("BT RFCOMM Ready (Ch \(channelID))")
+            } else {
+                self.delegate?.bluetoothDidUpdateStatus("BT Listener Failed (Ch \(channelID))")
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.phonelink.mac
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -195,19 +196,46 @@ class MainActivity : AppCompatActivity() {
         }
 
         val connectBtBtn = gradientButton("Connect via Bluetooth (No Same Wi-Fi Needed)", "#6366F1", "#4F46E5") {
-            val pin = pinInput.text.toString().trim()
-            val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
-            prefs.edit().putString("port", "$port").putString("pin", pin).apply()
-            val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
-                putExtra(PhoneLinkForegroundService.EXTRA_HOST, "")
-                putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
-                putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
+            if (!BluetoothTransport.hasBluetoothPermission(this@MainActivity)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 102)
+                }
+                updateStatus("Allow Bluetooth permission, then tap Connect via Bluetooth again", "#F59E0B")
+                return@gradientButton
             }
-            try {
-                ContextCompat.startForegroundService(this@MainActivity, svcIntent)
-            } catch (e: Exception) {
-                updateStatus("Could not start Bluetooth service (${e.message})", "#EF4444")
+            val paired = BluetoothTransport.getPairedDevices(this@MainActivity)
+            if (paired.isEmpty()) {
+                updateStatus("Pair your Mac in Android Bluetooth Settings first", "#F59E0B")
+                return@gradientButton
             }
+            @Suppress("MissingPermission")
+            val labels = paired.map { dev ->
+                val tag = if (dev.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER) " [Mac/PC]" else ""
+                "${dev.name ?: dev.address}$tag"
+            }.toTypedArray()
+
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Select Paired Mac")
+                .setItems(labels) { _, which ->
+                    val chosen = paired[which]
+                    getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
+                        .edit().putString("bt_mac_address", chosen.address).apply()
+                    val pin = pinInput.text.toString().trim()
+                    val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
+                    prefs.edit().putString("port", "$port").putString("pin", pin).apply()
+                    val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
+                        putExtra(PhoneLinkForegroundService.EXTRA_HOST, "")
+                        putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
+                        putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
+                    }
+                    try {
+                        ContextCompat.startForegroundService(this@MainActivity, svcIntent)
+                    } catch (e: Exception) {
+                        updateStatus("Could not start Bluetooth service (${e.message})", "#EF4444")
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         val disconnectBtn = gradientButton("Disconnect", "#334155", "#1E293B") {
