@@ -1,0 +1,45 @@
+name: Build & Test Windows App
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'windows-app/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit & TCP loopback integration tests on Windows
+        run: cargo test --manifest-path windows-app/Cargo.toml
+
+      - name: Build release PhoneLinkWin.exe
+        run: cargo build --release --manifest-path windows-app/Cargo.toml
+
+      - name: Stage PhoneLinkWin.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Copy-Item windows-app/target/release/PhoneLinkWin.exe dist/PhoneLinkWin.exe
+          Get-Item dist/PhoneLinkWin.exe
+
+      - name: Upload PhoneLinkWin.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneLinkWin
+          path: dist/PhoneLinkWin.exe
+
+      - name: Attach PhoneLinkWin.exe to v1.0.0 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.0.0 dist/PhoneLinkWin.exe --clobber
