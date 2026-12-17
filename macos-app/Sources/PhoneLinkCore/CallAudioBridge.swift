@@ -33,16 +33,25 @@ public final class CallAudioBridge: @unchecked Sendable {
 
     public init() {}
 
-    public func start() {
-        // Request mic permission asynchronously; never block caller or main thread
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-            guard let self, granted else { return }
-            self.queue.async { [weak self] in
+    public func start(includeMicrophone: Bool = true) {
+        if includeMicrophone {
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+                guard let self else { return }
+                self.queue.async { [weak self] in
+                    guard let self, !self.isRunning else { return }
+                    self.isRunning = true
+                    self.observeAudioRouteChanges()
+                    self.startListener()
+                    self.startAudioEngineSafely(includeMicrophone: granted)
+                }
+            }
+        } else {
+            queue.async { [weak self] in
                 guard let self, !self.isRunning else { return }
                 self.isRunning = true
                 self.observeAudioRouteChanges()
                 self.startListener()
-                self.startAudioEngineSafely()
+                self.startAudioEngineSafely(includeMicrophone: false)
             }
         }
     }
@@ -90,7 +99,7 @@ public final class CallAudioBridge: @unchecked Sendable {
                 self.engine = nil
                 self.playerNode = nil
                 self.converterToWire = nil
-                self.startAudioEngineSafely()
+                self.startAudioEngineSafely(includeMicrophone: self.converterToWire != nil)
             }
         }
     }
@@ -122,7 +131,7 @@ public final class CallAudioBridge: @unchecked Sendable {
         conn.start(queue: queue)
     }
 
-    private func startAudioEngineSafely() {
+    private func startAudioEngineSafely(includeMicrophone: Bool) {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
@@ -130,17 +139,17 @@ public final class CallAudioBridge: @unchecked Sendable {
         let mainMixer = engine.mainMixerNode
         engine.connect(player, to: mainMixer, format: playFormat)
 
-        let inputNode = engine.inputNode
-        let inputFormat = inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-            return
-        }
-
-        self.converterToWire = AVAudioConverter(from: inputFormat, to: wireFormat)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
-            guard let self, self.isRunning else { return }
-            self.queue.async {
-                self.processMicBuffer(buffer)
+        if includeMicrophone {
+            let inputNode = engine.inputNode
+            let inputFormat = inputNode.outputFormat(forBus: 0)
+            if inputFormat.sampleRate > 0, inputFormat.channelCount > 0 {
+                self.converterToWire = AVAudioConverter(from: inputFormat, to: wireFormat)
+                inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+                    guard let self, self.isRunning else { return }
+                    self.queue.async {
+                        self.processMicBuffer(buffer)
+                    }
+                }
             }
         }
 
@@ -150,7 +159,9 @@ public final class CallAudioBridge: @unchecked Sendable {
             self.engine = engine
             self.playerNode = player
         } catch {
-            inputNode.removeTap(onBus: 0)
+            if includeMicrophone {
+                engine.inputNode.removeTap(onBus: 0)
+            }
             self.converterToWire = nil
         }
     }

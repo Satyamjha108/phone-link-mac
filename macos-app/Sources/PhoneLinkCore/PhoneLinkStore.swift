@@ -284,13 +284,15 @@ public final class PhoneLinkStore: ObservableObject {
         audioBridge.isMicMuted = isMicMuted
     }
 
-    public func startCallAudioBridge() {
+    public func startCallAudioBridge(includeMicrophone: Bool = true) {
         guard !isAudioBridgeActive else { return }
         isAudioBridgeActive = true
         isMicMuted = false
         audioBridge.isMicMuted = false
-        audioBridge.start()
-        server.sendAudioControl(enabled: true)
+        audioBridge.start(includeMicrophone: includeMicrophone)
+        if includeMicrophone {
+            server.sendAudioControl(enabled: true)
+        }
     }
 
     public func stopCallAudioBridge() {
@@ -481,6 +483,7 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
             self.connectionState = .connected(deviceName: deviceName)
             self.fileServer.setPeerHost(peerHost)
             self.refreshBluetoothStatus()
+            self.startCallAudioBridge(includeMicrophone: false)
             self.refreshSmsInbox()
             self.syncContacts()
             self.syncPhotos()
@@ -525,7 +528,7 @@ extension PhoneLinkStore: ScreenMirrorDelegate {
         Task { @MainActor in
             if !self.isScreenMirrorActive {
                 self.isScreenMirrorActive = true
-                self.startCallAudioBridge()
+                self.startCallAudioBridge(includeMicrophone: false)
             }
             self.latestScreenImage = image
         }

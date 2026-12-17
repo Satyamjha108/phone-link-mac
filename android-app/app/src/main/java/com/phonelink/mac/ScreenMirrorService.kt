@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -52,13 +53,18 @@ class ScreenMirrorService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var handlerThread: HandlerThread? = null
+    private var bgHandler: Handler? = null
     private var socket: Socket? = null
     private var outStream: DataOutputStream? = null
     private var audioSocket: Socket? = null
     private var audioRecord: AudioRecord? = null
-    private var savedMusicVolume: Int? = null
+    private var didMuteMusic = false
     private val running = AtomicBoolean(false)
     private var lastFrameTimeMs = 0L
+
+    @Volatile private var currentTargetW = 480
+    @Volatile private var currentTargetH = 854
+    private var currentDensity = 320
 
     override fun onCreate() {
         super.onCreate()
@@ -93,12 +99,97 @@ class ScreenMirrorService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!running.get()) return
+        val (newW, newH) = computeTargetDimensions()
+        if (newW != currentTargetW || newH != currentTargetH) {
+            resizeCapture(newW, newH)
+        }
+    }
+
+    private fun computeTargetDimensions(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1)
+        val h = dm.heightPixels.coerceAtLeast(1)
+        currentDensity = dm.densityDpi
+        return if (w > h) {
+            // Landscape
+            val targetH = 480
+            val targetW = ((w.toFloat() / h) * targetH).toInt().coerceAtLeast(640)
+            Pair(targetW, targetH)
+        } else {
+            // Portrait
+            val targetW = 480
+            val targetH = ((h.toFloat() / w) * targetW).toInt().coerceAtLeast(640)
+            Pair(targetW, targetH)
+        }
+    }
+
+    private fun createReader(w: Int, h: Int): ImageReader {
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        reader.setOnImageAvailableListener({ ir ->
+            val image = runCatching { ir.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+            try {
+                val now = System.currentTimeMillis()
+                if (!running.get() || now - lastFrameTimeMs < 45) return@setOnImageAvailableListener
+                lastFrameTimeMs = now
+
+                val curW = currentTargetW
+                val curH = currentTargetH
+                if (image.width != curW || image.height != curH) return@setOnImageAvailableListener
+
+                val plane = image.planes[0]
+                val buffer = plane.buffer
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * curW
+
+                val bmp = Bitmap.createBitmap(curW + rowPadding / pixelStride, curH, Bitmap.Config.ARGB_8888)
+                bmp.copyPixelsFromBuffer(buffer)
+                val cropped = if (rowPadding > 0) Bitmap.createBitmap(bmp, 0, 0, curW, curH) else bmp
+
+                val baos = ByteArrayOutputStream()
+                cropped.compress(Bitmap.CompressFormat.JPEG, 65, baos)
+                if (cropped !== bmp) cropped.recycle()
+                bmp.recycle()
+
+                val bytes = baos.toByteArray()
+                outStream?.apply {
+                    writeInt(bytes.size)
+                    write(bytes)
+                    flush()
+                }
+            } catch (e: Exception) {
+                PhoneLinkClient.onStatusChanged?.invoke("Screen mirror ended: ${e.message}")
+                stopSelf()
+            } finally {
+                image.close()
+            }
+        }, bgHandler)
+        return reader
+    }
+
+    private fun resizeCapture(newW: Int, newH: Int) {
+        bgHandler?.post {
+            runCatching {
+                val oldReader = imageReader
+                currentTargetW = newW
+                currentTargetH = newH
+                val newReader = createReader(newW, newH)
+                imageReader = newReader
+                virtualDisplay?.resize(newW, newH, currentDensity)
+                virtualDisplay?.surface = newReader.surface
+                oldReader?.close()
+            }
+        }
+    }
+
     private fun startMirroring(resultCode: Int, data: Intent, host: String) {
         running.set(true)
-        val dm = resources.displayMetrics
-        val targetW = 480
-        val targetH = ((dm.heightPixels.toFloat() / dm.widthPixels.coerceAtLeast(1)) * targetW).toInt().coerceAtLeast(640)
-        val density = dm.densityDpi
+        val (initW, initH) = computeTargetDimensions()
+        currentTargetW = initW
+        currentTargetH = initH
 
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = mgr.getMediaProjection(resultCode, data)
@@ -106,7 +197,7 @@ class ScreenMirrorService : Service() {
 
         val thread = HandlerThread("ScreenMirrorThread").apply { start() }
         handlerThread = thread
-        val bgHandler = Handler(thread.looper)
+        bgHandler = Handler(thread.looper)
 
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
@@ -123,58 +214,21 @@ class ScreenMirrorService : Service() {
                 socket = sock
                 outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 65536))
 
-                val reader = ImageReader.newInstance(targetW, targetH, PixelFormat.RGBA_8888, 2)
+                val reader = createReader(initW, initH)
                 imageReader = reader
-
-                reader.setOnImageAvailableListener({ ir ->
-                    val image = runCatching { ir.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
-                    try {
-                        val now = System.currentTimeMillis()
-                        if (!running.get() || now - lastFrameTimeMs < 45) return@setOnImageAvailableListener
-                        lastFrameTimeMs = now
-
-                        val plane = image.planes[0]
-                        val buffer = plane.buffer
-                        val pixelStride = plane.pixelStride
-                        val rowStride = plane.rowStride
-                        val rowPadding = rowStride - pixelStride * targetW
-
-                        val bmp = Bitmap.createBitmap(targetW + rowPadding / pixelStride, targetH, Bitmap.Config.ARGB_8888)
-                        bmp.copyPixelsFromBuffer(buffer)
-                        val cropped = if (rowPadding > 0) Bitmap.createBitmap(bmp, 0, 0, targetW, targetH) else bmp
-
-                        val baos = ByteArrayOutputStream()
-                        cropped.compress(Bitmap.CompressFormat.JPEG, 65, baos)
-                        if (cropped !== bmp) cropped.recycle()
-                        bmp.recycle()
-
-                        val bytes = baos.toByteArray()
-                        outStream?.apply {
-                            writeInt(bytes.size)
-                            write(bytes)
-                            flush()
-                        }
-                    } catch (e: Exception) {
-                        PhoneLinkClient.onStatusChanged?.invoke("Screen mirror ended: ${e.message}")
-                        stopSelf()
-                    } finally {
-                        image.close()
-                    }
-                }, bgHandler)
 
                 virtualDisplay = projection.createVirtualDisplay(
                     "PhoneLinkMirror",
-                    targetW,
-                    targetH,
-                    density,
+                    initW,
+                    initH,
+                    currentDensity,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     reader.surface,
                     null,
                     bgHandler
                 )
-                PhoneLinkClient.onStatusChanged?.invoke("Screen & media audio -> $host")
+                PhoneLinkClient.onStatusChanged?.invoke("Screen & audio -> $host")
 
-                // Stream internal phone media/app audio to Mac (Android 10+)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startInternalAudioStream(projection, host)
                 }
@@ -190,14 +244,8 @@ class ScreenMirrorService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         Thread {
             try {
-                // Mute phone media speaker while streaming to Mac
-                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-
-                // Wait briefly for Mac CallAudioBridge to bind port 48722
                 var sock: Socket? = null
-                for (attempt in 1..6) {
+                for (attempt in 1..15) {
                     if (!running.get()) break
                     try {
                         val s = Socket()
@@ -206,11 +254,19 @@ class ScreenMirrorService : Service() {
                         sock = s
                         break
                     } catch (_: Exception) {
-                        Thread.sleep(250)
+                        Thread.sleep(400)
                     }
                 }
-                val connectedSock = sock ?: return@Thread
+                val connectedSock = sock ?: run {
+                    PhoneLinkClient.onStatusChanged?.invoke("Audio bridge unreachable on :$AUDIO_PORT")
+                    return@Thread
+                }
                 audioSocket = connectedSock
+
+                // Mute phone media speaker AFTER audio stream connects (ADJUST_MUTE keeps AudioPlaybackCapture active)
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                didMuteMusic = true
 
                 val config = AudioPlaybackCaptureConfiguration.Builder(projection)
                     .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -239,6 +295,7 @@ class ScreenMirrorService : Service() {
 
                 audioRecord = rec
                 rec.startRecording()
+                PhoneLinkClient.onStatusChanged?.invoke("Screen + Media Audio -> Mac active")
 
                 val out = connectedSock.getOutputStream()
                 val buf = ByteArray(640)
@@ -249,8 +306,8 @@ class ScreenMirrorService : Service() {
                         out.flush()
                     }
                 }
-            } catch (_: Exception) {
-                // Ignore if RECORD_AUDIO not granted or stream closed
+            } catch (e: Exception) {
+                PhoneLinkClient.onStatusChanged?.invoke("Audio capture error: ${e.message}")
             }
         }.start()
     }
@@ -258,13 +315,13 @@ class ScreenMirrorService : Service() {
     override fun onDestroy() {
         running.set(false)
         if (activeInstance === this) activeInstance = null
-        savedMusicVolume?.let { prev ->
+        if (didMuteMusic) {
             runCatching {
                 val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.setStreamVolume(AudioManager.STREAM_MUSIC, prev, 0)
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
             }
+            didMuteMusic = false
         }
-        savedMusicVolume = null
         runCatching { audioRecord?.stop(); audioRecord?.release() }
         runCatching { audioSocket?.close() }
         runCatching { virtualDisplay?.release() }
