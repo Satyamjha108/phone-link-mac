@@ -196,46 +196,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         val connectBtBtn = gradientButton("Connect via Bluetooth (No Same Wi-Fi Needed)", "#6366F1", "#4F46E5") {
-            if (!BluetoothTransport.hasBluetoothPermission(this@MainActivity)) {
+            if (!BleGattTransport.hasBlePermissions(this@MainActivity)) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 102)
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN),
+                        102
+                    )
+                } else {
+                    ActivityCompat.requestPermissions(
+                        this@MainActivity,
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
+                        102
+                    )
                 }
-                updateStatus("Allow Bluetooth permission, then tap Connect via Bluetooth again", "#F59E0B")
+                updateStatus("Allow Bluetooth permissions, then tap Connect via Bluetooth again", "#F59E0B")
                 return@gradientButton
             }
-            val paired = BluetoothTransport.getPairedDevices(this@MainActivity)
-            if (paired.isEmpty()) {
-                updateStatus("Pair your Mac in Android Bluetooth Settings first", "#F59E0B")
-                return@gradientButton
+            val pin = pinInput.text.toString().trim()
+            val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
+            prefs.edit().putString("port", "$port").putString("pin", pin).apply()
+            val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
+                putExtra(PhoneLinkForegroundService.EXTRA_HOST, "")
+                putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
+                putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
             }
-            @Suppress("MissingPermission")
-            val labels = paired.map { dev ->
-                val tag = if (dev.bluetoothClass?.majorDeviceClass == android.bluetooth.BluetoothClass.Device.Major.COMPUTER) " [Mac/PC]" else ""
-                "${dev.name ?: dev.address}$tag"
-            }.toTypedArray()
-
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("Select Paired Mac")
-                .setItems(labels) { _, which ->
-                    val chosen = paired[which]
-                    getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
-                        .edit().putString("bt_mac_address", chosen.address).apply()
-                    val pin = pinInput.text.toString().trim()
-                    val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
-                    prefs.edit().putString("port", "$port").putString("pin", pin).apply()
-                    val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
-                        putExtra(PhoneLinkForegroundService.EXTRA_HOST, "")
-                        putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
-                        putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
-                    }
-                    try {
-                        ContextCompat.startForegroundService(this@MainActivity, svcIntent)
-                    } catch (e: Exception) {
-                        updateStatus("Could not start Bluetooth service (${e.message})", "#EF4444")
-                    }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            try {
+                ContextCompat.startForegroundService(this@MainActivity, svcIntent)
+            } catch (e: Exception) {
+                updateStatus("Could not start Bluetooth service (${e.message})", "#EF4444")
+            }
         }
 
         val disconnectBtn = gradientButton("Disconnect", "#334155", "#1E293B") {

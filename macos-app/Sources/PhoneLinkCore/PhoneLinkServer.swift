@@ -20,7 +20,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private var receiveBuffer = Data()
     private var isAuthenticated = false
     private let bluetoothServer = BluetoothServer()
+    private let bleServer = BleGattServer()
     private var isBluetoothActive = false
+    private var isBleActive = false
 
     public weak var delegate: PhoneLinkServerDelegate?
     public private(set) var currentPin: String
@@ -32,6 +34,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
         let saved = UserDefaults.standard.stringArray(forKey: defaultsKey) ?? []
         self.trustedTokens = Set(saved)
         self.bluetoothServer.delegate = self
+        self.bleServer.delegate = self
     }
 
     public func regeneratePin() -> String {
@@ -68,6 +71,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
                 listener.start(queue: self.queue)
                 self.listener = listener
                 self.bluetoothServer.start()
+                self.bleServer.start()
             } catch {
                 // Retry on any available port if default port is busy
                 if port != 0 {
@@ -89,7 +93,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         bluetoothServer.stop()
+        bleServer.stop()
         isBluetoothActive = false
+        isBleActive = false
         isAuthenticated = false
         receiveBuffer.removeAll()
     }
@@ -208,6 +214,10 @@ public final class PhoneLinkServer: @unchecked Sendable {
                 if let data = try? WireCodec.encodeLine(envelope) {
                     self.bluetoothServer.sendLine(data)
                 }
+            } else if self.isBleActive {
+                if let data = try? WireCodec.encodeLine(envelope) {
+                    self.bleServer.sendLine(data)
+                }
             }
         }
     }
@@ -231,7 +241,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
             case .failed, .cancelled:
                 if self.activeConnection === connection {
                     self.activeConnection = nil
-                    if !self.isBluetoothActive {
+                    if !self.isBluetoothActive && !self.isBleActive {
                         self.isAuthenticated = false
                         self.delegate?.serverDidDisconnect()
                     }
@@ -360,7 +370,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
 
 extension PhoneLinkServer: BluetoothServerDelegate {
     public func bluetoothDidUpdateStatus(_ status: String) {
-        delegate?.serverDidUpdateBluetoothStatus(status)
+        if !isBleActive && status.contains("Ready") && !status.contains("No SDP") {
+            delegate?.serverDidUpdateBluetoothStatus(status)
+        }
     }
 
     public func bluetoothDidConnect(deviceName: String) {
@@ -372,7 +384,7 @@ extension PhoneLinkServer: BluetoothServerDelegate {
     public func bluetoothDidDisconnect() {
         queue.async {
             self.isBluetoothActive = false
-            if self.activeConnection == nil {
+            if self.activeConnection == nil && !self.isBleActive {
                 self.isAuthenticated = false
                 self.delegate?.serverDidDisconnect()
             }
@@ -380,6 +392,42 @@ extension PhoneLinkServer: BluetoothServerDelegate {
     }
 
     public func bluetoothDidReceiveLine(_ lineData: Data) {
+        handleBluetoothLine(lineData) { [weak self] replyData in
+            self?.bluetoothServer.sendLine(replyData)
+        }
+    }
+}
+
+extension PhoneLinkServer: BleGattServerDelegate {
+    public func bleDidUpdateStatus(_ status: String) {
+        delegate?.serverDidUpdateBluetoothStatus(status)
+    }
+
+    public func bleDidConnect(deviceName: String) {
+        queue.async {
+            self.isBleActive = true
+        }
+    }
+
+    public func bleDidDisconnect() {
+        queue.async {
+            self.isBleActive = false
+            if self.activeConnection == nil && !self.isBluetoothActive {
+                self.isAuthenticated = false
+                self.delegate?.serverDidDisconnect()
+            }
+        }
+    }
+
+    public func bleDidReceiveLine(_ lineData: Data) {
+        handleBluetoothLine(lineData) { [weak self] replyData in
+            self?.bleServer.sendLine(replyData)
+        }
+    }
+}
+
+extension PhoneLinkServer {
+    fileprivate func handleBluetoothLine(_ lineData: Data, reply: @escaping @Sendable (Data) -> Void) {
         queue.async {
             guard let message = try? WireCodec.decode(lineData: lineData) else { return }
             switch message {
@@ -401,7 +449,7 @@ extension PhoneLinkServer: BluetoothServerDelegate {
                         )
                     )
                     if let data = try? WireCodec.encodeLine(ack) {
-                        self.bluetoothServer.sendLine(data)
+                        reply(data)
                     }
                     self.delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken, peerHost: nil)
                 } else {
@@ -410,14 +458,14 @@ extension PhoneLinkServer: BluetoothServerDelegate {
                         payload: PairAckPayload(accepted: false, sessionToken: nil, macName: Host.current().localizedName ?? "Mac")
                     )
                     if let data = try? WireCodec.encodeLine(ack) {
-                        self.bluetoothServer.sendLine(data)
+                        reply(data)
                     }
                     self.delegate?.serverDidRejectPairing(deviceName: req.deviceName)
                 }
             case .ping:
                 let pong = WireEnvelope(type: .pong, payload: EmptyPayload())
                 if let data = try? WireCodec.encodeLine(pong) {
-                    self.bluetoothServer.sendLine(data)
+                    reply(data)
                 }
             default:
                 guard self.isAuthenticated else { return }

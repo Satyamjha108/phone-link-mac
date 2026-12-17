@@ -33,6 +33,7 @@ object RootHelper {
             pm grant $pkg android.permission.RECEIVE_SMS 2>/dev/null || true
             pm grant $pkg android.permission.RECORD_AUDIO 2>/dev/null || true
             pm grant $pkg android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
+            pm grant $pkg android.permission.BLUETOOTH_SCAN 2>/dev/null || true
             pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null || true
             pm grant $pkg android.permission.CAMERA 2>/dev/null || true
             pm grant $pkg android.permission.READ_MEDIA_IMAGES 2>/dev/null || true

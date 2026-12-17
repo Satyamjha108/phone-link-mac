@@ -106,32 +106,53 @@ object PhoneLinkClient {
                     }
                 }
 
-                // 2. Automatic Bluetooth RFCOMM Fallback if Wi-Fi failed or is unavailable
+                // 2. Automatic Bluetooth LE (GATT) + Classic RFCOMM Fallback
                 if (running.get() && !connectedAny) {
-                    notifyStatus("Wi-Fi unavailable — trying Bluetooth...")
+                    notifyStatus("Wi-Fi unavailable — trying Bluetooth LE...")
                     var lastBtMsg: String? = null
-                    val btOk = BluetoothTransport.connectToPairedMac(
+                    val bleOk = BleGattTransport.connectAndRun(
                         context = appContext,
-                        preferredAddress = null,
+                        runningFlag = running,
                         onStatus = { msg ->
                             lastBtMsg = msg
                             notifyStatus(msg)
-                        }
-                    ) { btReader, btWriter, btName ->
-                        writer = btWriter
-                        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-                        sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
-                        notifyStatus("Bluetooth linked — authenticating ($btName)...")
-                        while (running.get()) {
-                            val line = btReader.readLine() ?: break
+                        },
+                        onConnectedReady = { bleName ->
+                            val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                            sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                            notifyStatus("Bluetooth LE linked — authenticating ($bleName)...")
+                        },
+                        onLineReceived = { line ->
                             handleIncomingLine(appContext, line)
                         }
-                    }
-                    if (!btOk && lastBtMsg == null) {
-                        notifyStatus("Disconnected (Wi-Fi & Bluetooth unreachable)")
-                    }
+                    )
                     connected.set(false)
-                    BluetoothTransport.close()
+                    BleGattTransport.close()
+
+                    if (!bleOk && running.get()) {
+                        val btOk = BluetoothTransport.connectToPairedMac(
+                            context = appContext,
+                            preferredAddress = null,
+                            onStatus = { msg ->
+                                lastBtMsg = msg
+                                notifyStatus(msg)
+                            }
+                        ) { btReader, btWriter, btName ->
+                            writer = btWriter
+                            val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                            sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                            notifyStatus("Bluetooth linked — authenticating ($btName)...")
+                            while (running.get()) {
+                                val line = btReader.readLine() ?: break
+                                handleIncomingLine(appContext, line)
+                            }
+                        }
+                        if (!btOk && lastBtMsg == null) {
+                            notifyStatus("Disconnected (Wi-Fi & Bluetooth unreachable)")
+                        }
+                        connected.set(false)
+                        BluetoothTransport.close()
+                    }
                 }
 
                 if (running.get()) {
@@ -150,6 +171,7 @@ object PhoneLinkClient {
         connected.set(false)
         CallAudioStreamer.stop()
         FileTransferClient.stopReceiver()
+        BleGattTransport.close()
         BluetoothTransport.close()
         closeSocket()
         notifyStatus("Disconnected")
@@ -164,6 +186,10 @@ object PhoneLinkClient {
 
     private fun sendRaw(json: String) {
         try {
+            if (BleGattTransport.isConnected()) {
+                BleGattTransport.sendLine(json)
+                return
+            }
             writer?.apply {
                 write(json)
                 write("\n")
