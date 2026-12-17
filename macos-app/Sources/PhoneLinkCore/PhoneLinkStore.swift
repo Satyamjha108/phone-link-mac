@@ -100,6 +100,9 @@ public final class PhoneLinkStore: ObservableObject {
         server.delegate = self
         fileServer.delegate = self
         screenMirrorServer.delegate = self
+        audioBridge.onMicAudioPacket = { [weak self] pcm in
+            self?.server.sendBtAudioChunk(pcm)
+        }
         if autoStart {
             requestNotificationPermissionIfBundled()
             server.start()
@@ -442,6 +445,14 @@ public final class PhoneLinkStore: ObservableObject {
                 try? full.write(to: target)
                 sharedFiles.insert(SharedFileItem(fileName: safeName, fileSize: Int64(full.count), localPath: target.path, isOutgoing: false), at: 0)
                 postMacNotification(id: "btfile-\(chunk.transferId)", title: "File Received (Bluetooth)", body: safeName)
+            }
+
+        case .btAudioChunk(_, let audio):
+            if let data = Data(base64Encoded: audio.pcmBase64) {
+                if !isAudioBridgeActive {
+                    startCallAudioBridge(includeMicrophone: false)
+                }
+                audioBridge.playIncomingAudio(data)
             }
 
         case .callEvent(let ts, let payload):

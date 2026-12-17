@@ -163,5 +163,11 @@ object Protocol {
         })
     }
 
+    fun btAudioChunk(pcmBase64: String): String {
+        return envelope("bt_audio_chunk", JSONObject().apply {
+            put("pcm_base64", pcmBase64)
+        })
+    }
+
     fun ping(): String = envelope("ping", JSONObject())
 }

@@ -61,6 +61,8 @@ object PhoneLinkClient {
 
     fun isConnected(): Boolean = connected.get()
 
+    fun notifyExternalStatus(msg: String) = notifyStatus(msg)
+
     fun connect(context: Context, host: String, port: Int, pin: String) {
         disconnect()
         currentHost = host
@@ -245,10 +247,17 @@ object PhoneLinkClient {
             }
             "audio_control" -> {
                 val enabled = payload.optBoolean("enabled", false)
-                if (enabled && currentHost.isNotEmpty()) {
+                if (enabled) {
                     CallAudioStreamer.start(context, currentHost)
                 } else {
                     CallAudioStreamer.stop()
+                }
+            }
+            "bt_audio_chunk" -> {
+                val b64 = payload.optString("pcm_base64")
+                if (b64.isNotEmpty()) {
+                    val bytes = runCatching { android.util.Base64.decode(b64, android.util.Base64.DEFAULT) }.getOrNull()
+                    if (bytes != null) CallAudioStreamer.feedIncomingAudio(bytes)
                 }
             }
             "clipboard_update" -> {

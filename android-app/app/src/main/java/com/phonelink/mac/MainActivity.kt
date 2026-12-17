@@ -349,25 +349,12 @@ class MainActivity : AppCompatActivity() {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         }
 
-        val rootBtn = gradientButton("6. Grant Root (su) Call Audio Access", "#B45309", "#92400E") {
+        val rootBtn = gradientButton("6. Grant Root (su) Auto-Setup & Call Audio", "#B45309", "#92400E") {
             Thread {
-                val ok = runCatching {
-                    val proc = Runtime.getRuntime().exec(
-                        arrayOf(
-                            "su", "-c",
-                            "pm grant $packageName android.permission.RECORD_AUDIO; " +
-                            "pm grant $packageName android.permission.READ_PHONE_STATE; " +
-                            "pm grant $packageName android.permission.READ_CALL_LOG; " +
-                            "pm grant $packageName android.permission.ANSWER_PHONE_CALLS; " +
-                            "pm grant $packageName android.permission.CALL_PHONE; " +
-                            "id"
-                        )
-                    )
-                    proc.waitFor() == 0
-                }.getOrDefault(false)
+                val ok = RootHelper.grantAllViaRoot(this@MainActivity)
                 runOnUiThread {
                     updateStatus(
-                        if (ok) "Root (su) granted — VOICE_CALL capture enabled" else "Root (su) denied or unavailable",
+                        if (ok) "Root (su) granted — all permissions, Notifications & Touch enabled" else "Root (su) denied or unavailable",
                         if (ok) "#10B981" else "#F59E0B"
                     )
                 }
@@ -421,6 +408,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         startBonjourDiscovery()
+        RootHelper.autoApplyIfPreviouslyGranted(this)
     }
 
     private fun updateStatus(msg: String, hexColor: String) {

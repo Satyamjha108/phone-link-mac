@@ -194,6 +194,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func sendBtAudioChunk(_ pcmData: Data) {
+        let env = WireEnvelope(type: .btAudioChunk, payload: BtAudioChunkPayload(pcmBase64: pcmData.base64EncodedString()))
+        send(env)
+    }
+
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard self.isAuthenticated else { return }
@@ -226,8 +231,10 @@ public final class PhoneLinkServer: @unchecked Sendable {
             case .failed, .cancelled:
                 if self.activeConnection === connection {
                     self.activeConnection = nil
-                    self.isAuthenticated = false
-                    self.delegate?.serverDidDisconnect()
+                    if !self.isBluetoothActive {
+                        self.isAuthenticated = false
+                        self.delegate?.serverDidDisconnect()
+                    }
                 }
             default:
                 break

@@ -17,6 +17,7 @@ public final class CallAudioBridge: @unchecked Sendable {
     private var micEnabled = false
     private var configObserver: NSObjectProtocol?
     public var isMicMuted = false
+    public var onMicAudioPacket: ((Data) -> Void)?
 
     private let wireFormat = AVAudioFormat(
         commonFormat: .pcmFormatInt16,
@@ -121,7 +122,7 @@ public final class CallAudioBridge: @unchecked Sendable {
                 self.engine = nil
                 self.playerNode = nil
                 self.converterToWire = nil
-                self.startAudioEngineSafely(includeMicrophone: self.converterToWire != nil)
+                self.startAudioEngineSafely(includeMicrophone: self.micEnabled)
             }
         }
     }
@@ -189,7 +190,7 @@ public final class CallAudioBridge: @unchecked Sendable {
     }
 
     private func processMicBuffer(_ buffer: AVAudioPCMBuffer) {
-        guard isRunning, !isMicMuted, let conn = connection, let converter = converterToWire else { return }
+        guard isRunning, !isMicMuted, let converter = converterToWire else { return }
         let ratio = wireFormat.sampleRate / max(buffer.format.sampleRate, 1)
         let outFrames = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
         guard outFrames > 0, let outBuffer = AVAudioPCMBuffer(pcmFormat: wireFormat, frameCapacity: outFrames) else { return }
@@ -209,7 +210,17 @@ public final class CallAudioBridge: @unchecked Sendable {
         guard error == nil, outBuffer.frameLength > 0, let int16Ptr = outBuffer.int16ChannelData else { return }
         let byteCount = Int(outBuffer.frameLength) * 2
         let data = Data(bytes: int16Ptr[0], count: byteCount)
-        conn.send(content: data, completion: .contentProcessed { _ in })
+        if let conn = connection {
+            conn.send(content: data, completion: .contentProcessed { _ in })
+        } else {
+            onMicAudioPacket?(data)
+        }
+    }
+
+    public func playIncomingAudio(_ data: Data) {
+        queue.async { [weak self] in
+            self?.playWirePCM(data)
+        }
     }
 
     private func receiveAudioLoop(on conn: NWConnection) {

@@ -107,6 +107,21 @@ object BluetoothTransport {
                     @Suppress("UNCHECKED_CAST")
                     device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
                         .invoke(device, 1) as BluetoothSocket
+                },
+                "RFCOMM-Ch2" to {
+                    @Suppress("UNCHECKED_CAST")
+                    device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                        .invoke(device, 2) as BluetoothSocket
+                },
+                "RFCOMM-Ch3" to {
+                    @Suppress("UNCHECKED_CAST")
+                    device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                        .invoke(device, 3) as BluetoothSocket
+                },
+                "RFCOMM-Ch4" to {
+                    @Suppress("UNCHECKED_CAST")
+                    device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+                        .invoke(device, 4) as BluetoothSocket
                 }
             )
 

@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.util.Base64
 import android.util.Log
 import java.io.InputStream
 import java.io.OutputStream
@@ -22,6 +23,14 @@ object CallAudioStreamer {
 
     private val running = AtomicBoolean(false)
     private var socket: Socket? = null
+    @Volatile private var activeAudioTrack: AudioTrack? = null
+
+    fun feedIncomingAudio(pcmBytes: ByteArray) {
+        if (!running.get() || pcmBytes.isEmpty()) return
+        runCatching {
+            activeAudioTrack?.write(pcmBytes, 0, pcmBytes.size)
+        }
+    }
 
     @SuppressLint("MissingPermission")
     fun start(context: Context, host: String) {
@@ -40,20 +49,21 @@ object CallAudioStreamer {
                     audioManager.isSpeakerphoneOn = true
                 }
 
-                // Retry briefly in case Mac's audio listener is still binding port 48722
-                var sock: Socket? = null
-                for (attempt in 1..5) {
-                    if (!running.get()) break
-                    try {
-                        val s = Socket()
-                        s.connect(InetSocketAddress(host, AUDIO_PORT), 2000)
-                        sock = s
-                        break
-                    } catch (_: Exception) {
-                        Thread.sleep(250)
+                // Try Wi-Fi TCP audio port 48722 if host is present; otherwise use Bluetooth RFCOMM fallback
+                var connectedSock: Socket? = null
+                if (host.isNotEmpty()) {
+                    for (attempt in 1..3) {
+                        if (!running.get()) break
+                        try {
+                            val s = Socket()
+                            s.connect(InetSocketAddress(host, AUDIO_PORT), 1200)
+                            connectedSock = s
+                            break
+                        } catch (_: Exception) {
+                            Thread.sleep(200)
+                        }
                     }
                 }
-                val connectedSock = sock ?: throw IllegalStateException("Could not connect to Mac audio port")
                 socket = connectedSock
 
                 val recBufSize = AudioRecord.getMinBufferSize(
@@ -62,26 +72,34 @@ object CallAudioStreamer {
                     AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(1280)
 
-                // Try VOICE_CALL (works on rooted/privileged devices), fall back to VOICE_COMMUNICATION
-                audioRecord = runCatching {
-                    val r = AudioRecord(
-                        MediaRecorder.AudioSource.VOICE_CALL,
-                        SAMPLE_RATE,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        recBufSize
-                    )
-                    if (r.state == AudioRecord.STATE_INITIALIZED) r else {
-                        r.release()
-                        null
-                    }
-                }.getOrNull() ?: AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    recBufSize
+                val sources = listOf(
+                    "VOICE_CALL" to MediaRecorder.AudioSource.VOICE_CALL,
+                    "VOICE_DOWNLINK" to MediaRecorder.AudioSource.VOICE_DOWNLINK,
+                    "VOICE_COMMUNICATION" to MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    "MIC" to MediaRecorder.AudioSource.MIC
                 )
+                var chosenSourceName = "NONE"
+                for ((name, src) in sources) {
+                    val candidate = runCatching {
+                        val r = AudioRecord(
+                            src,
+                            SAMPLE_RATE,
+                            AudioFormat.CHANNEL_IN_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                            recBufSize
+                        )
+                        if (r.state == AudioRecord.STATE_INITIALIZED) r else {
+                            r.release()
+                            null
+                        }
+                    }.getOrNull()
+                    if (candidate != null) {
+                        audioRecord = candidate
+                        chosenSourceName = name
+                        break
+                    }
+                }
+                val activeRecord = audioRecord ?: throw IllegalStateException("AudioRecord unavailable")
 
                 val playBufSize = AudioTrack.getMinBufferSize(
                     SAMPLE_RATE,
@@ -107,39 +125,52 @@ object CallAudioStreamer {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
 
-                audioRecord.startRecording()
+                activeAudioTrack = audioTrack
+                activeRecord.startRecording()
                 audioTrack.play()
 
-                val outStream: OutputStream = connectedSock.getOutputStream()
-                val inStream: InputStream = connectedSock.getInputStream()
+                if (connectedSock != null) {
+                    PhoneLinkClient.notifyExternalStatus("Call audio active via Wi-Fi ($chosenSourceName)")
+                    val outStream: OutputStream = connectedSock.getOutputStream()
+                    val inStream: InputStream = connectedSock.getInputStream()
 
-                // Reader thread: Mac Mic -> Phone Speaker
-                val playerThread = Thread {
-                    val buf = ByteArray(640)
-                    try {
-                        while (running.get()) {
-                            val read = inStream.read(buf)
-                            if (read <= 0) break
-                            audioTrack.write(buf, 0, read)
+                    val playerThread = Thread {
+                        val buf = ByteArray(640)
+                        try {
+                            while (running.get()) {
+                                val read = inStream.read(buf)
+                                if (read <= 0) break
+                                audioTrack.write(buf, 0, read)
+                            }
+                        } catch (_: Exception) {
                         }
-                    } catch (_: Exception) {
                     }
-                }
-                playerThread.start()
+                    playerThread.start()
 
-                // Writer loop: Phone Mic -> Mac Speaker
-                val recBuf = ByteArray(640)
-                while (running.get()) {
-                    val read = audioRecord.read(recBuf, 0, recBuf.size)
-                    if (read > 0) {
-                        outStream.write(recBuf, 0, read)
-                        outStream.flush()
+                    val recBuf = ByteArray(640)
+                    while (running.get()) {
+                        val read = activeRecord.read(recBuf, 0, recBuf.size)
+                        if (read > 0) {
+                            outStream.write(recBuf, 0, read)
+                            outStream.flush()
+                        }
+                    }
+                } else {
+                    PhoneLinkClient.notifyExternalStatus("Call audio active via Bluetooth ($chosenSourceName)")
+                    val recBuf = ByteArray(1280)
+                    while (running.get()) {
+                        val read = activeRecord.read(recBuf, 0, recBuf.size)
+                        if (read > 0) {
+                            val b64 = Base64.encodeToString(recBuf, 0, read, Base64.NO_WRAP)
+                            PhoneLinkClient.sendJsonLine(Protocol.btAudioChunk(b64))
+                        }
                     }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Audio stream ended: ${e.message}")
             } finally {
                 running.set(false)
+                activeAudioTrack = null
                 runCatching { audioRecord?.stop(); audioRecord?.release() }
                 runCatching { audioTrack?.stop(); audioTrack?.release() }
                 runCatching { socket?.close() }
@@ -151,6 +182,7 @@ object CallAudioStreamer {
 
     fun stop() {
         running.set(false)
+        activeAudioTrack = null
         runCatching { socket?.close() }
         socket = null
     }

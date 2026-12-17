@@ -33,6 +33,7 @@ public enum WireMessageType: String, Codable, Sendable {
     case requestCameraSnap = "request_camera_snap"
     case btScreenFrame = "bt_screen_frame"
     case btFileChunk = "bt_file_chunk"
+    case btAudioChunk = "bt_audio_chunk"
     case dismissNotification = "dismiss_notification"
     case sendSms = "send_sms"
     case ping = "ping"
@@ -375,6 +376,12 @@ public struct BtFileChunkPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct BtAudioChunkPayload: Codable, Sendable, Equatable {
+    public let pcmBase64: String
+    enum CodingKeys: String, CodingKey { case pcmBase64 = "pcm_base64" }
+    public init(pcmBase64: String) { self.pcmBase64 = pcmBase64 }
+}
+
 public struct DismissNotificationPayload: Codable, Sendable, Equatable {
     public let id: String
     public init(id: String) { self.id = id }
@@ -417,6 +424,7 @@ public enum IncomingWireMessage: Sendable, Equatable {
     case otpDetected(timestamp: Int64, payload: OtpDetectedPayload)
     case btScreenFrame(timestamp: Int64, payload: BtScreenFramePayload)
     case btFileChunk(timestamp: Int64, payload: BtFileChunkPayload)
+    case btAudioChunk(timestamp: Int64, payload: BtAudioChunkPayload)
     case ping(timestamp: Int64)
     case unknown(type: String)
 }
@@ -482,6 +490,9 @@ public enum WireCodec {
         case .btFileChunk:
             let env = try decoder.decode(WireEnvelope<BtFileChunkPayload>.self, from: lineData)
             return .btFileChunk(timestamp: env.timestamp, payload: env.payload)
+        case .btAudioChunk:
+            let env = try decoder.decode(WireEnvelope<BtAudioChunkPayload>.self, from: lineData)
+            return .btAudioChunk(timestamp: env.timestamp, payload: env.payload)
         case .ping:
             return .ping(timestamp: ts)
         default:
