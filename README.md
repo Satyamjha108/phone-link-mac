@@ -96,9 +96,9 @@ flowchart LR
 
 ### Demo GIF
 
-<!-- Replace the placeholder below once assets/demo.gif is recorded -->
-> **Demo recording coming soon** — place your walkthrough GIF at `assets/demo.gif` to preview live pairing, notification mirroring, and screen casting here.
-<!-- <p align="center"><img src="assets/demo.gif" alt="Phone Link for Mac Demo" width="760" /></p> -->
+<p align="center">
+  <img src="assets/demo.gif" alt="Phone Link for Mac Live Demo" width="320" />
+</p>
 
 ---
 
