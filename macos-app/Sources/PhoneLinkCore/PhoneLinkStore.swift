@@ -67,7 +67,7 @@ public final class PhoneLinkStore: ObservableObject {
     private let audioBridge = CallAudioBridge()
     private let fileServer = FileTransferServer()
     private let screenMirrorServer = ScreenMirrorServer()
-    private let hasBundleIdentifier = Bundle.main.bundleIdentifier != nil
+    private let hasBundleIdentifier = Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil
     private var focusTimer: Timer?
     private var notifiedFullCharge = false
     private var notifiedLowBattery = false
@@ -518,6 +518,7 @@ public final class PhoneLinkStore: ObservableObject {
     }
 
     private func postMacNotification(id: String, title: String, body: String) {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         if hasBundleIdentifier {
             let content = UNMutableNotificationContent()
             content.title = title
