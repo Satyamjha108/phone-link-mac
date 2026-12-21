@@ -47,7 +47,7 @@ Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity &
 
 ## Visual Preview & Architecture
 
-| macOS Liquid Glass Dashboard | Android Companion (v2.2 Pro) |
+| macOS Liquid Glass Dashboard | Android Companion (v1.0.0) |
 | :---: | :---: |
 | <img src="assets/screenshot-macos.jpg" alt="Phone Link for Mac Liquid Glass Dashboard" width="620" /> | <img src="assets/screenshot-android.png" alt="Phone Link Android Companion App" width="220" /> |
 
@@ -91,13 +91,37 @@ flowchart LR
 | **Screen Mirroring + Remote Touch Control** | ✅ Yes | ❌ No | ✅ Yes |
 | **Phone File Explorer + Gallery Photo Sync** | ✅ Yes | ⚠️ SFTP mount | ❌ Drag-drop push only |
 
+### Demo GIF
+
+<!-- Replace the placeholder below once assets/demo.gif is recorded -->
+> **Demo recording coming soon** — place your walkthrough GIF at `assets/demo.gif` to preview live pairing, notification mirroring, and screen casting here.
+<!-- <p align="center"><img src="assets/demo.gif" alt="Phone Link for Mac Demo" width="760" /></p> -->
+
+---
+
+## Permissions & Privacy
+
+**Phone Link for Mac** runs 100% on your local Wi-Fi network (with optional Bluetooth fallback) with **zero cloud servers, zero accounts, and zero telemetry**.
+
+- **macOS permissions**: Local Network (`_phonelink._tcp` / TCP `48721–48724`), Microphone (call bridge), and Bluetooth (fallback transport). macOS Accessibility is **not** required.
+- **Android permissions**: Notification Access, Remote Control Accessibility Service (optional, for clicking/swiping from Mac), All Files Access (optional, for File Explorer), SMS, Calls, Contacts, Photos, and Audio.
+- **Transport note**: Traffic after 6-digit PIN pairing is currently plaintext TCP on your local LAN — use only on trusted private Wi-Fi networks until TLS/AES-GCM encryption ships.
+
+Read the full permission-to-source-file mapping, transport security model, and threat model in **[SECURITY.md](SECURITY.md)**.
+
 ---
 
 ## Quick Start & Installation
 
-### 1. Download Prebuilt Installers
-Download the latest **`PhoneLinkMac.dmg`** and **`PhoneLinkCompanion.apk`** from:
+### 1. Download Prebuilt Installers & Verify Checksums
+Download the latest **`PhoneLinkMac.dmg`**, **`PhoneLinkCompanion.apk`**, and **`SHA256SUMS.txt`** from:
 👉 **[https://github.com/Satyamjha108/phone-link-mac/releases/latest](https://github.com/Satyamjha108/phone-link-mac/releases/latest)**
+
+Verify integrity before installing:
+```bash
+shasum -a 256 -c SHA256SUMS.txt
+# On Linux: sha256sum -c SHA256SUMS.txt
+```
 
 ### 2. macOS Setup (macOS 14.0+ Sonoma or newer)
 1. Open `PhoneLinkMac.dmg` and drag **Phone Link for Mac** into **Applications**.
