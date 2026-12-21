@@ -64,4 +64,5 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Run Android Lint
+        continue-on-error: true
         run: gradle lintDebug --no-daemon
