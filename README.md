@@ -116,7 +116,14 @@ Read the full permission-to-source-file mapping, transport security model, and t
 
 ## Quick Start & Installation
 
-### 1. Download Prebuilt Installers & Verify Checksums
+### 1. Install via Homebrew (Recommended on macOS)
+```bash
+brew install --cask satyamjha108/tap/phone-link-mac
+```
+
+Or download the prebuilt installers directly:
+
+### 2. Download Prebuilt Installers & Verify Checksums
 Download the latest **`PhoneLinkMac.dmg`**, **`PhoneLinkCompanion.apk`**, and **`SHA256SUMS.txt`** from:
 👉 **[https://github.com/Satyamjha108/phone-link-mac/releases/latest](https://github.com/Satyamjha108/phone-link-mac/releases/latest)**
 
@@ -126,7 +133,7 @@ shasum -a 256 -c SHA256SUMS.txt
 # On Linux: sha256sum -c SHA256SUMS.txt
 ```
 
-### 2. macOS Setup (macOS 14.0+ Sonoma or newer)
+### 3. macOS Setup (macOS 14.0+ Sonoma or newer)
 1. Open `PhoneLinkMac.dmg` and drag **Phone Link for Mac** into **Applications**.
 2. Because the DMG is ad-hoc signed, if macOS Gatekeeper blocks the first launch, clear the quarantine attribute in Terminal (or right-click → **Open**):
    ```bash
@@ -134,7 +141,7 @@ shasum -a 256 -c SHA256SUMS.txt
    ```
 3. Launch **Phone Link for Mac**, allow **Local Network** & **Microphone** permissions when prompted, and note your **Mac IP** and **6-digit PIN** in the **Pair & Privacy** tab.
 
-### 3. Android Setup (Android 8.0+ / API 26+)
+### 4. Android Setup (Android 8.0+ / API 26+)
 1. Install `PhoneLinkCompanion.apk` on your Android phone (allow installing from unknown sources if prompted).
 2. Open **Phone Link for Mac** on your phone and complete the setup buttons:
    - **1. Enable Notification Access** → allow `Phone Link Notification Mirror`.
