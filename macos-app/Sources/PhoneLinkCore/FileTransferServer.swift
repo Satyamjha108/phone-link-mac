@@ -85,6 +85,10 @@ public final class FileTransferServer: @unchecked Sendable {
     }
 
     private func handleIncoming(_ conn: NWConnection) {
+        guard PeerGuard.isAllowed(conn, allowedPeerIP: peerHost) else {
+            conn.cancel()
+            return
+        }
         var buffer = Data()
         var parsedHeader: TransferHeader?
         var outFileHandle: FileHandle?

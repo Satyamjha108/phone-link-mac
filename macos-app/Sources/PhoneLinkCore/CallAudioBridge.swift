@@ -9,6 +9,7 @@ public final class CallAudioBridge: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.phonelink.mac.audio", qos: .userInitiated)
     private var listener: NWListener?
     private var connection: NWConnection?
+    private var allowedPeerIP: String?
 
     private var engine: AVAudioEngine?
     private var playerNode: AVAudioPlayerNode?
@@ -143,7 +144,15 @@ public final class CallAudioBridge: @unchecked Sendable {
         }
     }
 
+    public func setAllowedPeerIP(_ ip: String?) {
+        queue.async { self.allowedPeerIP = ip }
+    }
+
     private func handleConnection(_ conn: NWConnection) {
+        guard PeerGuard.isAllowed(conn, allowedPeerIP: allowedPeerIP) else {
+            conn.cancel()
+            return
+        }
         connection?.cancel()
         connection = conn
         conn.stateUpdateHandler = { [weak self] state in

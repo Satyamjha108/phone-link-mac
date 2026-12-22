@@ -553,6 +553,8 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
             self.connectionState = .connected(deviceName: deviceName)
             self.hasPeerIP = (peerHost != nil && !(peerHost?.isEmpty ?? true))
             self.fileServer.setPeerHost(peerHost)
+            self.screenMirrorServer.setAllowedPeerIP(peerHost)
+            self.audioBridge.setAllowedPeerIP(peerHost)
             self.refreshBluetoothStatus()
             self.startCallAudioBridge(includeMicrophone: false)
             self.refreshSmsInbox()
@@ -569,6 +571,10 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
     nonisolated public func serverDidDisconnect() {
         Task { @MainActor in
             self.connectionState = .listening
+            self.hasPeerIP = false
+            self.fileServer.setPeerHost(nil)
+            self.screenMirrorServer.setAllowedPeerIP(nil)
+            self.audioBridge.setAllowedPeerIP(nil)
             self.stopCallAudioBridge()
             self.activeCall = nil
         }

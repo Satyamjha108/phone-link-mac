@@ -14,9 +14,14 @@ public final class ScreenMirrorServer: @unchecked Sendable {
     private var listener: NWListener?
     private var activeConnection: NWConnection?
     private var buffer = Data()
+    private var allowedPeerIP: String?
     public weak var delegate: ScreenMirrorDelegate?
 
     public init() {}
+
+    public func setAllowedPeerIP(_ ip: String?) {
+        queue.async { self.allowedPeerIP = ip }
+    }
 
     public func start() {
         queue.async { [weak self] in
@@ -48,6 +53,10 @@ public final class ScreenMirrorServer: @unchecked Sendable {
     }
 
     private func handleConnection(_ conn: NWConnection) {
+        guard PeerGuard.isAllowed(conn, allowedPeerIP: allowedPeerIP) else {
+            conn.cancel()
+            return
+        }
         activeConnection?.cancel()
         activeConnection = conn
         buffer.removeAll()

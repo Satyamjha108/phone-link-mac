@@ -22,9 +22,9 @@ To be transparent with users and security reviewers, this is the exact current t
 | Port | Purpose | Protocol / Framing | Auth After Pairing | Encryption |
 | :--- | :--- | :--- | :--- | :--- |
 | `48721` | Control, pairing, notifications, SMS, contacts, clipboard, touch/nav commands | Newline-delimited JSON over `NWParameters.tcp` / `java.net.Socket` | `isAuthenticated` gate after 6-digit PIN or trusted UUID `session_token` | **Plaintext TCP (no TLS/AES-GCM yet)** |
-| `48722` | Two-way 16 kHz PCM call audio & media audio | Raw PCM stream over `NWParameters.tcp` / `java.net.Socket` | **Not re-verified on secondary socket** | **Plaintext TCP (no TLS/AES-GCM yet)** |
-| `48723` | Binary file & photo transfer | Raw TCP via `FileTransferServer.swift` / `FileTransferClient.kt` | **Not re-verified on secondary socket** | **Plaintext TCP (no TLS/AES-GCM yet)** |
-| `48724` | Screen mirror JPEG stream | Raw TCP via `ScreenMirrorServer.swift` / `ScreenMirrorService.kt` | **Not re-verified on secondary socket** | **Plaintext TCP (no TLS/AES-GCM yet)** |
+| `48722` | Two-way 16 kHz PCM call audio & media audio | Raw PCM stream over `NWParameters.tcp` / `java.net.Socket` | **Paired-peer IP gate (`PeerGuard`, loopback allowed)** | **Plaintext TCP (no TLS/AES-GCM yet)** |
+| `48723` | Binary file & photo transfer | Raw TCP via `FileTransferServer.swift` / `FileTransferClient.kt` | **Paired-peer IP gate (`PeerGuard`, loopback allowed)** | **Plaintext TCP (no TLS/AES-GCM yet)** |
+| `48724` | Screen mirror JPEG stream | Raw TCP via `ScreenMirrorServer.swift` / `ScreenMirrorService.kt` | **Paired-peer IP gate (`PeerGuard`, loopback allowed)** | **Plaintext TCP (no TLS/AES-GCM yet)** |
 
 ### Pairing & Session Token Details
 - **6-digit PIN generation**: Generated on macOS via `Int.random(in: 0...999_999)` in `macos-app/Sources/PhoneLinkCore/PhoneLinkServer.swift`.
@@ -35,7 +35,7 @@ To be transparent with users and security reviewers, this is the exact current t
 
 ### Known Limitations & Hardening Roadmap
 - **Unencrypted LAN traffic**: Because TCP ports `48721–48724` currently run without TLS or application-layer AEAD encryption, a passive observer on a shared/untrusted Wi-Fi network could sniff pairing PINs, session tokens, SMS messages, notifications, audio, or screen frames.
-- **Secondary socket authentication**: Ports `48722–48724` currently accept raw connections without validating the `session_token` issued on port `48721`.
+- **Secondary socket authentication**: Ports `48722–48724` enforce `PeerGuard` paired-peer IP matching (loopback allowed for local testing); full cryptographic session-token binding on every socket is still planned alongside TLS.
 - **Planned upgrade**: Wrap all four TCP channels in **TLS 1.3** (with TOFU/pinned self-signed certificate exchanged during PIN pairing) or **AES-256-GCM** authenticated framing derived from the pairing secret, and require session token verification on every secondary port.
 
 > **Recommendation**: Only use Phone Link for Mac on **trusted private Wi-Fi networks** (e.g., home LAN or phone hotspot), not public café/airport Wi-Fi, until TLS/AES-GCM transport encryption ships.
