@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://satyamjha108.github.io/phone-link-mac/sitemap.xml
+Sitemap: https://satyamkumar.me/phone-link-mac/sitemap.xml
