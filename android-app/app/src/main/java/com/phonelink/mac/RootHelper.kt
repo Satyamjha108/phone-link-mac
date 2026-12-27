@@ -1,6 +1,7 @@
 package com.phonelink.mac
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.util.Log
 
 object RootHelper {
@@ -11,6 +12,38 @@ object RootHelper {
     fun hasCachedRoot(context: Context): Boolean {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_ROOT_GRANTED, false)
+    }
+
+    /** True when the app holds privileged `CAPTURE_AUDIO_OUTPUT` (via Magisk priv-app module). */
+    fun hasCaptureAudioOutput(context: Context): Boolean {
+        return context.checkSelfPermission("android.permission.CAPTURE_AUDIO_OUTPUT") ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Best-effort Qualcomm/MediaTek `tinymix` hook to inject AudioTrack output into the
+     * cellular call uplink (`INCALL_MUSIC_UPLINK`) without forcing speakerphone.
+     */
+    fun setInCallMusicUplink(enabled: Boolean) {
+        val v = if (enabled) "1" else "0"
+        val script = """
+            if command -v tinymix >/dev/null 2>&1; then
+              tinymix "Incall_Music Audio Mixer MultiMedia2" $v 2>/dev/null || true
+              tinymix "Incall_Music_2 Audio Mixer MultiMedia9" $v 2>/dev/null || true
+              tinymix "Incall_Music Audio Mixer MultiMedia1" $v 2>/dev/null || true
+              tinymix "Incall_Music Audio Mixer MultiMedia9" $v 2>/dev/null || true
+              tinymix "INCALL_MUSIC_UPLINK" $v 2>/dev/null || true
+            fi
+        """.trimIndent()
+        runCatching {
+            val proc = ProcessBuilder("su", "-c", script)
+                .redirectErrorStream(true)
+                .start()
+            proc.waitFor()
+            Log.i(TAG, "INCALL_MUSIC uplink set to $v")
+        }.onFailure {
+            Log.w(TAG, "setInCallMusicUplink($v) skipped: ${it.message}")
+        }
     }
 
     fun autoApplyIfPreviouslyGranted(context: Context) {
@@ -41,6 +74,8 @@ object RootHelper {
             appops set $pkg MANAGE_EXTERNAL_STORAGE allow 2>/dev/null || true
             appops set $pkg RECORD_AUDIO allow 2>/dev/null || true
             appops set $pkg CAPTURE_AUDIO_OUTPUT allow 2>/dev/null || true
+            pm grant $pkg android.permission.CAPTURE_AUDIO_OUTPUT 2>/dev/null || true
+            pm grant $pkg android.permission.MODIFY_AUDIO_ROUTING 2>/dev/null || true
             cmd notification allow_listener $pkg/$pkg.PhoneNotificationListener 2>/dev/null || true
             CUR=$(settings get secure enabled_accessibility_services 2>/dev/null)
             SVC="$pkg/$pkg.PhoneRemoteAccessibilityService"

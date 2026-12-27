@@ -41,12 +41,18 @@ object CallAudioStreamer {
             var audioRecord: AudioRecord? = null
             var audioTrack: AudioTrack? = null
             val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val usePrivilegedRootPath = RootHelper.hasCaptureAudioOutput(appContext) && RootHelper.hasCachedRoot(appContext)
 
             try {
                 audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-                @Suppress("DEPRECATION")
-                if (!audioManager.isBluetoothScoOn && !audioManager.isBluetoothA2dpOn) {
-                    audioManager.isSpeakerphoneOn = true
+                if (usePrivilegedRootPath) {
+                    // Privileged root path: inject via INCALL_MUSIC mixer without forcing speakerphone.
+                    RootHelper.setInCallMusicUplink(true)
+                } else {
+                    @Suppress("DEPRECATION")
+                    if (!audioManager.isBluetoothScoOn && !audioManager.isBluetoothA2dpOn) {
+                        audioManager.isSpeakerphoneOn = true
+                    }
                 }
 
                 // Try Wi-Fi TCP audio port 48722 if host is present; otherwise use Bluetooth RFCOMM fallback
@@ -130,7 +136,8 @@ object CallAudioStreamer {
                 audioTrack.play()
 
                 if (connectedSock != null) {
-                    PhoneLinkClient.notifyExternalStatus("Call audio active via Wi-Fi ($chosenSourceName)")
+                    val modeTag = if (usePrivilegedRootPath) "ROOT $chosenSourceName — no speakerphone" else chosenSourceName
+                    PhoneLinkClient.notifyExternalStatus("Call audio active via Wi-Fi ($modeTag)")
                     val outStream: OutputStream = connectedSock.getOutputStream()
                     val inStream: InputStream = connectedSock.getInputStream()
 
@@ -175,6 +182,9 @@ object CallAudioStreamer {
                 runCatching { audioTrack?.stop(); audioTrack?.release() }
                 runCatching { socket?.close() }
                 socket = null
+                if (usePrivilegedRootPath) {
+                    RootHelper.setInCallMusicUplink(false)
+                }
                 audioManager.mode = AudioManager.MODE_NORMAL
             }
         }.start()
