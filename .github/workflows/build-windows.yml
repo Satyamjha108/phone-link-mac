@@ -3,6 +3,8 @@ name: Build & Test Windows App
 on:
   push:
     branches: [ main ]
+    tags:
+      - 'v*'
     paths:
       - 'windows-app/**'
       - '.github/workflows/build-windows.yml'
@@ -39,7 +41,10 @@ jobs:
           name: PhoneLinkWin-Beta
           path: dist/PhoneLinkWin-Beta.exe
 
-      - name: Attach PhoneLinkWin-Beta.exe to v1.0.0 Release
+      - name: Attach PhoneLinkWin-Beta.exe to Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload v1.0.0 dist/PhoneLinkWin-Beta.exe --clobber
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v2.0.0" }
+          gh release upload $tag dist/PhoneLinkWin-Beta.exe --clobber

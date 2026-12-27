@@ -1,6 +1,6 @@
 [package]
 name = "phone-link-win"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 description = "Phone Link for Windows — Companion desktop app for Android over local Wi-Fi"
 
