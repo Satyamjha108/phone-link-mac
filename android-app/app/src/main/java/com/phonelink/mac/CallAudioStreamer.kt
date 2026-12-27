@@ -3,6 +3,7 @@ package com.phonelink.mac
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -132,11 +133,26 @@ object CallAudioStreamer {
                     .build()
 
                 activeAudioTrack = audioTrack
+                if (usePrivilegedRootPath) {
+                    val telephonyOut = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                        .firstOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
+                    if (telephonyOut != null) {
+                        val routed = audioTrack.setPreferredDevice(telephonyOut)
+                        Log.i(TAG, "setPreferredDevice(TYPE_TELEPHONY) -> $routed")
+                    } else {
+                        Log.w(TAG, "No TYPE_TELEPHONY output device reported")
+                    }
+                }
                 activeRecord.startRecording()
                 audioTrack.play()
 
                 if (connectedSock != null) {
-                    val modeTag = if (usePrivilegedRootPath) "ROOT $chosenSourceName — no speakerphone" else chosenSourceName
+                    val modeTag = if (usePrivilegedRootPath) {
+                        val hasTel = audioTrack.preferredDevice?.type == AudioDeviceInfo.TYPE_TELEPHONY
+                        if (hasTel) "ROOT $chosenSourceName + TELEPHONY" else "ROOT $chosenSourceName — no speakerphone"
+                    } else {
+                        chosenSourceName
+                    }
                     PhoneLinkClient.notifyExternalStatus("Call audio active via Wi-Fi ($modeTag)")
                     val outStream: OutputStream = connectedSock.getOutputStream()
                     val inStream: InputStream = connectedSock.getInputStream()
