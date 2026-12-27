@@ -5,7 +5,7 @@ Zero-dependency **AES-256-GCM + HKDF-SHA256** framed transport prepared for coor
 ## Implemented Primitives
 - **macOS (Swift `CryptoKit`):** `macos-app/Sources/PhoneLinkCore/SecureChannel.swift` + unit tests in `macos-app/Tests/PhoneLinkCoreTests/SecureChannelTests.swift`
 - **Android (Kotlin `javax.crypto`):** `android-app/app/src/main/java/com/phonelink/mac/SecureChannelV2.kt`
-- **Windows (Rust):** Implement matching layout using `aes-gcm` + `hkdf`/`sha2` when flipping the live wire version.
+- **Windows (Rust `aes-gcm` + `hkdf` + `sha2`):** `windows-app/src/secure_channel.rs` (unit tests included under `#[cfg(test)]`).
 
 ## Key Derivation (HKDF-SHA256, RFC 5869)
 - **Salt:** `"phonelink-v2-salt:<6-digit-pin>"` (UTF-8)
