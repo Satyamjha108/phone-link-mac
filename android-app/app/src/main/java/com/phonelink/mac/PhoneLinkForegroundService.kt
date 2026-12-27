@@ -149,9 +149,24 @@ class PhoneLinkForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val host = intent?.getStringExtra(EXTRA_HOST) ?: return START_NOT_STICKY
-        val port = intent.getIntExtra(EXTRA_PORT, 48721)
-        val pin = intent.getStringExtra(EXTRA_PIN) ?: ""
+        val prefs = getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
+        val savedHost = prefs.getString("last_host", "").orEmpty()
+        val savedPort = prefs.getInt("last_port", 48721)
+        val hasToken = !prefs.getString("session_token", null).isNullOrEmpty()
+
+        val incomingHost = intent?.getStringExtra(EXTRA_HOST)
+        val host = when {
+            !incomingHost.isNullOrEmpty() -> incomingHost
+            savedHost.isNotEmpty() -> savedHost
+            hasToken -> "" // Allow Bonjour MacDiscovery to find live IP automatically
+            else -> return START_NOT_STICKY
+        }
+        val port = intent?.getIntExtra(EXTRA_PORT, savedPort) ?: savedPort
+        val pin = intent?.getStringExtra(EXTRA_PIN) ?: ""
+
+        if (host.isNotEmpty()) {
+            prefs.edit().putString("last_host", host).putInt("last_port", port).apply()
+        }
         PhoneLinkClient.connect(this, host, port, pin)
         return START_STICKY
     }
