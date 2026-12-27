@@ -45,11 +45,16 @@ object CallAudioStreamer {
             val usePrivilegedRootPath = RootHelper.hasCaptureAudioOutput(appContext) && RootHelper.hasCachedRoot(appContext)
 
             try {
-                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                // Keep cellular calls in MODE_IN_CALL (never force MODE_IN_COMMUNICATION during
+                // a live SIM call, otherwise AudioPolicyManager won't route to Telephony Tx).
+                val previousMode = audioManager.mode
                 if (usePrivilegedRootPath) {
-                    // Privileged root path: inject via INCALL_MUSIC mixer without forcing speakerphone.
                     RootHelper.setInCallMusicUplink(true)
+                    if (previousMode != AudioManager.MODE_IN_CALL) {
+                        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                    }
                 } else {
+                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                     @Suppress("DEPRECATION")
                     if (!audioManager.isBluetoothScoOn && !audioManager.isBluetoothA2dpOn) {
                         audioManager.isSpeakerphoneOn = true
@@ -114,13 +119,30 @@ object CallAudioStreamer {
                     AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(1280)
 
+                val attrsBuilder = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                if (usePrivilegedRootPath) {
+                    // Set hidden AudioAttributes.FLAG_BYPASS_INTERRUPTION / AUDIO_OUTPUT_FLAG_INCALL_MUSIC
+                    // via reflection so AudioPolicyManager routes directly to `incall_music_uplink` -> Telephony Tx.
+                    runCatching {
+                        val field = attrsBuilder.javaClass.getDeclaredField("mFlags")
+                        field.isAccessible = true
+                        val cur = field.getInt(attrsBuilder)
+                        field.setInt(attrsBuilder, cur or 0x10000)
+                    }.onFailure {
+                        Log.w(TAG, "Unable to set INCALL_MUSIC flag: ${it.message}")
+                    }
+                    // Also try the public-hidden addBundle/setInternalCapturePreset or voice_tx tag.
+                    runCatching {
+                        val method = attrsBuilder.javaClass.getMethod("addTag", String::class.java)
+                        method.invoke(attrsBuilder, "VX_AOSP_SAMPLES=incall_music_uplink")
+                    }
+                }
+                val audioAttrs = attrsBuilder.build()
+
                 audioTrack = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
+                    .setAudioAttributes(audioAttrs)
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -133,12 +155,13 @@ object CallAudioStreamer {
                     .build()
 
                 activeAudioTrack = audioTrack
+                var telephonyRouted = false
                 if (usePrivilegedRootPath) {
                     val telephonyOut = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
                         .firstOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
                     if (telephonyOut != null) {
-                        val routed = audioTrack.setPreferredDevice(telephonyOut)
-                        Log.i(TAG, "setPreferredDevice(TYPE_TELEPHONY) -> $routed")
+                        telephonyRouted = audioTrack.setPreferredDevice(telephonyOut)
+                        Log.i(TAG, "setPreferredDevice(TYPE_TELEPHONY id=${telephonyOut.id}) -> $telephonyRouted")
                     } else {
                         Log.w(TAG, "No TYPE_TELEPHONY output device reported")
                     }
@@ -148,8 +171,7 @@ object CallAudioStreamer {
 
                 if (connectedSock != null) {
                     val modeTag = if (usePrivilegedRootPath) {
-                        val hasTel = audioTrack.preferredDevice?.type == AudioDeviceInfo.TYPE_TELEPHONY
-                        if (hasTel) "ROOT $chosenSourceName + TELEPHONY" else "ROOT $chosenSourceName — no speakerphone"
+                        if (telephonyRouted) "ROOT $chosenSourceName + Telephony Tx" else "ROOT $chosenSourceName (no Telephony Tx)"
                     } else {
                         chosenSourceName
                     }
@@ -201,7 +223,9 @@ object CallAudioStreamer {
                 if (usePrivilegedRootPath) {
                     RootHelper.setInCallMusicUplink(false)
                 }
-                audioManager.mode = AudioManager.MODE_NORMAL
+                if (audioManager.mode != AudioManager.MODE_IN_CALL) {
+                    audioManager.mode = AudioManager.MODE_NORMAL
+                }
             }
         }.start()
     }
