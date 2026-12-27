@@ -69,6 +69,11 @@ object PhoneLinkClient {
         running.set(true)
         val appContext = context.applicationContext
         FileTransferClient.startReceiver(appContext)
+        MacDiscovery.start(appContext) { discoveredHost, _ ->
+            if (currentHost != discoveredHost) {
+                currentHost = discoveredHost
+            }
+        }
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
@@ -78,12 +83,14 @@ object PhoneLinkClient {
         ioExecutor.execute {
             while (running.get()) {
                 var connectedAny = false
-                // 1. Try Wi-Fi TCP first if host is provided
-                if (host.isNotEmpty()) {
+                val targetHost = MacDiscovery.lastHost?.takeIf { it.isNotEmpty() } ?: host
+                val targetPort = MacDiscovery.lastPort?.takeIf { it > 0 } ?: port
+                // 1. Try Wi-Fi TCP first (preferring live Bonjour-discovered IP)
+                if (targetHost.isNotEmpty()) {
                     try {
-                        notifyStatus("Connecting via Wi-Fi ($host:$port)...")
+                        notifyStatus("Connecting via Wi-Fi ($targetHost:$targetPort)...")
                         val sock = Socket()
-                        sock.connect(InetSocketAddress(host, port), 4000)
+                        sock.connect(InetSocketAddress(targetHost, targetPort), 4000)
                         sock.soTimeout = 30000
                         socket = sock
                         writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
@@ -169,6 +176,7 @@ object PhoneLinkClient {
     fun disconnect() {
         running.set(false)
         connected.set(false)
+        MacDiscovery.stop()
         CallAudioStreamer.stop()
         FileTransferClient.stopReceiver()
         BleGattTransport.close()

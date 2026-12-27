@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 class PhoneRemoteAccessibilityService : AccessibilityService() {
 
@@ -12,6 +13,19 @@ class PhoneRemoteAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: PhoneRemoteAccessibilityService? = null
             private set
+
+        @Volatile
+        private var autoConfirmUntilMs: Long = 0L
+
+        /**
+         * Arms a short 10-second window so a Mac-initiated MediaProjection consent dialog
+         * is auto-confirmed without walking over to tap the phone.
+         */
+        fun armMediaProjectionAutoConfirm(windowMs: Long = 10_000L) {
+            autoConfirmUntilMs = System.currentTimeMillis() + windowMs
+        }
+
+        private val CONFIRM_LABELS = listOf("start now", "start", "share screen", "allow")
     }
 
     override fun onServiceConnected() {
@@ -24,7 +38,28 @@ class PhoneRemoteAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (System.currentTimeMillis() > autoConfirmUntilMs) return
+        val pkg = event?.packageName?.toString().orEmpty()
+        // Only act on Android SystemUI media-projection consent dialogs.
+        if (!pkg.contains("systemui", ignoreCase = true)) return
+        val root = rootInActiveWindow ?: return
+        if (clickMatchingButton(root, CONFIRM_LABELS)) {
+            autoConfirmUntilMs = 0L
+        }
+    }
+
+    private fun clickMatchingButton(node: AccessibilityNodeInfo, labels: List<String>): Boolean {
+        val text = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        if (node.isClickable && labels.any { text == it }) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (clickMatchingButton(child, labels)) return true
+        }
+        return false
+    }
     override fun onInterrupt() {}
 
     fun performTap(xNorm: Double, yNorm: Double) {
