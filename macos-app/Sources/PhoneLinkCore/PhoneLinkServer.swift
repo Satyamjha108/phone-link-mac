@@ -201,6 +201,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
         send(env)
     }
 
+    public func requestScreenMirror() {
+        let env = WireEnvelope(type: .requestScreenMirror, payload: EmptyPayload())
+        send(env)
+    }
+
     public func sendBtFileChunk(_ chunk: BtFileChunkPayload) {
         let env = WireEnvelope(type: .btFileChunk, payload: chunk)
         send(env)

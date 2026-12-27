@@ -57,6 +57,7 @@ object PhoneLinkClient {
     var onStatusChanged: ((String) -> Unit)? = null
     var onRingStateChanged: ((Boolean) -> Unit)? = null
     var onCameraSnapRequested: (() -> Unit)? = null
+    var onScreenMirrorRequested: (() -> Unit)? = null
     var onDismissNotificationRequested: ((String) -> Unit)? = null
 
     fun isConnected(): Boolean = connected.get()
@@ -318,6 +319,13 @@ object PhoneLinkClient {
                 mainHandler.post {
                     onCameraSnapRequested?.invoke()
                     notifyStatus("Camera snap requested from Mac")
+                }
+            }
+            "request_screen_mirror" -> {
+                PhoneRemoteAccessibilityService.armMediaProjectionAutoConfirm()
+                mainHandler.post {
+                    onScreenMirrorRequested?.invoke()
+                    notifyStatus("Screen mirror requested from Mac")
                 }
             }
             "media_control" -> {

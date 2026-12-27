@@ -246,6 +246,10 @@ public final class PhoneLinkStore: ObservableObject {
         server.requestCameraSnap()
     }
 
+    public func requestPhoneScreenMirror() {
+        server.requestScreenMirror()
+    }
+
     public func startFocusSession(minutes: Int = 25) {
         focusTimer?.invalidate()
         isFocusActive = true

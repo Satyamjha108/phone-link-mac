@@ -31,6 +31,7 @@ public enum WireMessageType: String, Codable, Sendable {
     case otpDetected = "otp_detected"
     case focusSync = "focus_sync"
     case requestCameraSnap = "request_camera_snap"
+    case requestScreenMirror = "request_screen_mirror"
     case btScreenFrame = "bt_screen_frame"
     case btFileChunk = "bt_file_chunk"
     case btAudioChunk = "bt_audio_chunk"

@@ -396,6 +396,16 @@ class MainActivity : AppCompatActivity() {
         PhoneLinkClient.onCameraSnapRequested = {
             runOnUiThread { launchCameraSnap() }
         }
+        PhoneLinkClient.onScreenMirrorRequested = {
+            runOnUiThread {
+                pendingAudioOnlyCast = false
+                PhoneRemoteAccessibilityService.armMediaProjectionAutoConfirm()
+                runCatching {
+                    val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                    screenCaptureLauncher.launch(mgr.createScreenCaptureIntent())
+                }
+            }
+        }
 
         startBonjourDiscovery()
         RootHelper.autoApplyIfPreviouslyGranted(this)

@@ -652,11 +652,27 @@ struct ContentView: View {
                 .buttonStyle(.bordered)
                 .padding(.bottom, 12)
             } else {
-                ContentUnavailableView(
-                    "Phone Screen Not Streaming",
-                    systemImage: "iphone.and.arrow.forward",
-                    description: Text("On your Android phone, tap \"Start Screen Share (Cast to Mac)\" to mirror your phone screen here.\nEnable \"Phone Link Remote Control\" in Android Accessibility Settings to click and swipe from your Mac.")
-                )
+                VStack(spacing: 14) {
+                    Image(systemName: "iphone.and.arrow.forward")
+                        .font(.system(size: 38))
+                        .foregroundStyle(.secondary)
+                    Text("Phone Screen Not Streaming")
+                        .font(.headline)
+                    Text("Start mirroring directly from your Mac. If \"Phone Link Remote Control\" Accessibility is enabled on Android, the consent prompt auto-confirms.")
+                        .multilineTextAlignment(.center)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 420)
+                    Button {
+                        store.requestPhoneScreenMirror()
+                    } label: {
+                        Label("Start Screen Mirror", systemImage: "play.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
