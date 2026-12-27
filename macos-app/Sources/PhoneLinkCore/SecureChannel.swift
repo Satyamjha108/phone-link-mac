@@ -68,6 +68,24 @@ public final class SecureChannel: @unchecked Sendable {
         return derived.withUnsafeBytes { Data($0) }
     }
 
+    /// Generates an ephemeral X25519 keypair for Phone Link v2 pairing key agreement.
+    public static func generateKeyPair() -> Curve25519.KeyAgreement.PrivateKey {
+        Curve25519.KeyAgreement.PrivateKey()
+    }
+
+    /// Computes a 32-byte X25519 shared secret from a local private key and peer raw public key.
+    public static func computeSharedSecret(
+        privateKey: Curve25519.KeyAgreement.PrivateKey,
+        peerPublicKeyData: Data
+    ) throws -> Data {
+        guard peerPublicKeyData.count == 32 else {
+            throw SecureChannelError.invalidKeyLength
+        }
+        let peerPublicKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: peerPublicKeyData)
+        let shared = try privateKey.sharedSecretFromKeyAgreement(with: peerPublicKey)
+        return shared.withUnsafeBytes { Data($0) }
+    }
+
     /// Encrypts plaintext into a length-prefixed AES-256-GCM frame with optional AAD.
     public func sealFrame(_ plaintext: Data, authenticating aad: Data = Data()) throws -> Data {
         guard plaintext.count <= Self.maxFramePayloadBytes else {

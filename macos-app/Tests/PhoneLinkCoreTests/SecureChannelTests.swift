@@ -65,4 +65,28 @@ final class SecureChannelTests: XCTestCase {
         XCTAssertEqual(pin.count, 6)
         XCTAssertTrue(pin.allSatisfy(\.isNumber))
     }
+
+    func testX25519KeyAgreementEndToEnd() throws {
+        let macKey = SecureChannel.generateKeyPair()
+        let phoneKey = SecureChannel.generateKeyPair()
+
+        let macSecret = try SecureChannel.computeSharedSecret(
+            privateKey: macKey,
+            peerPublicKeyData: phoneKey.publicKey.rawRepresentation
+        )
+        let phoneSecret = try SecureChannel.computeSharedSecret(
+            privateKey: phoneKey,
+            peerPublicKeyData: macKey.publicKey.rawRepresentation
+        )
+        XCTAssertEqual(macSecret, phoneSecret)
+        XCTAssertEqual(macSecret.count, 32)
+
+        let macChannelKey = SecureChannel.deriveChannelKey(sharedSecret: macSecret, pin: "246810", channel: .control)
+        let phoneChannelKey = SecureChannel.deriveChannelKey(sharedSecret: phoneSecret, pin: "246810", channel: .control)
+        let server = try SecureChannel(keyData: macChannelKey, isServer: true)
+        let client = try SecureChannel(keyData: phoneChannelKey, isServer: false)
+
+        let frame = try server.sealFrame(Data("hello-v2".utf8))
+        XCTAssertEqual(try client.openFrame(frame), Data("hello-v2".utf8))
+    }
 }

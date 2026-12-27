@@ -26,9 +26,16 @@ Zero-dependency **AES-256-GCM + HKDF-SHA256** framed transport prepared for coor
 - Receivers reject duplicate/out-of-order counters (`replayDetected`), mismatched direction tags, and invalid GCM auth tags (`authenticationFailed`).
 - Max plaintext payload per frame: **16 MiB**.
 
+## X25519 Handshake Payload (`protocol_version: 2`)
+1. Client sends `pair_request` with `protocol_version: 2` and base64-encoded 32-byte `client_pubkey`.
+2. Server responds with `pair_ack` containing `protocol_version: 2` and base64-encoded 32-byte `server_pubkey`.
+3. Both sides compute `shared_secret = X25519(local_priv, peer_pub)` and derive 4 distinct 256-bit keys using HKDF-SHA256 below.
+4. All subsequent frames on TCP `48721-48724` use the framed AES-256-GCM layout.
+
 ## Rollout Plan (Zero Wire Breakage)
-1. Complete Windows Rust `SecureChannelV2` module matching this spec.
-2. Add X25519 ephemeral key exchange to `pair_request` / `pair_ack` (`protocol_version: 2`).
-3. Wrap TCP ports `48721-48724` in `SecureChannel` frames and require an encrypted opening auth frame on secondary ports.
-4. Move macOS `trustedTokens` to Keychain and Android `session_token` to EncryptedSharedPreferences.
-5. Ship macOS DMG, Android APK, and Windows binary together as `v2.0.0`.
+1. ~~Complete Windows Rust `SecureChannelV2` module matching this spec.~~ (Done)
+2. ~~Add X25519 ephemeral key agreement primitives on macOS & Windows.~~ (Done)
+3. Add Android X25519 (`java.security.KeyPairGenerator.getInstance("XDH")`, API 33+ or BouncyCastle fallback for API 26+).
+4. Flip TCP ports `48721-48724` to `SecureChannel` frames behind `protocol_version: 2` negotiation and test on real Mac + Android hardware.
+5. Move macOS `trustedTokens` to Keychain and Android `session_token` to EncryptedSharedPreferences.
+6. Ship macOS DMG, Android APK, and Windows binary together as `v2.0.0`.

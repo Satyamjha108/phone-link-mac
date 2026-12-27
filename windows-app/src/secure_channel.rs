@@ -11,8 +11,10 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
 };
 use hkdf::Hkdf;
+use rand_core::OsRng;
 use sha2::Sha256;
 use std::sync::Mutex;
+use x25519_dalek::{PublicKey, StaticSecret};
 
 pub const PROTOCOL_VERSION: u32 = 2;
 pub const NONCE_LENGTH: usize = 12;
@@ -49,6 +51,25 @@ pub enum SecureChannelError {
     ReplayDetected,
     AuthenticationFailed,
     PayloadTooLarge,
+}
+
+/// Generates an ephemeral X25519 keypair for Phone Link v2 pairing key agreement.
+pub fn generate_keypair() -> (StaticSecret, [u8; 32]) {
+    let secret = StaticSecret::random_from_rng(OsRng);
+    let public = PublicKey::from(&secret).to_bytes();
+    (secret, public)
+}
+
+/// Computes a 32-byte X25519 shared secret from a local private key and peer raw public key.
+pub fn compute_shared_secret(
+    private_key: &StaticSecret,
+    peer_public_key_bytes: &[u8],
+) -> Result<[u8; 32], SecureChannelError> {
+    let peer_arr: [u8; 32] = peer_public_key_bytes
+        .try_into()
+        .map_err(|_| SecureChannelError::InvalidKeyLength)?;
+    let peer_pub = PublicKey::from(peer_arr);
+    Ok(private_key.diffie_hellman(&peer_pub).to_bytes())
 }
 
 /// Derives a unique 256-bit AES key for a Phone Link channel using RFC 5869 HKDF-SHA256.
@@ -255,5 +276,23 @@ mod tests {
         assert!(constant_time_eq("123456", "123456"));
         assert!(!constant_time_eq("123456", "123457"));
         assert!(!constant_time_eq("123456", "12345"));
+    }
+
+    #[test]
+    fn x25519_key_agreement_end_to_end() {
+        let (mac_priv, mac_pub) = generate_keypair();
+        let (win_priv, win_pub) = generate_keypair();
+
+        let mac_secret = compute_shared_secret(&mac_priv, &win_pub).unwrap();
+        let win_secret = compute_shared_secret(&win_priv, &mac_pub).unwrap();
+        assert_eq!(mac_secret, win_secret);
+
+        let mac_key = derive_channel_key(&mac_secret, "246810", ChannelKind::Control);
+        let win_key = derive_channel_key(&win_secret, "246810", ChannelKind::Control);
+        let server = SecureChannel::new(&mac_key, true).unwrap();
+        let client = SecureChannel::new(&win_key, false).unwrap();
+
+        let frame = server.seal_frame(b"hello-v2", b"").unwrap();
+        assert_eq!(client.open_frame(&frame, b"").unwrap(), b"hello-v2");
     }
 }
