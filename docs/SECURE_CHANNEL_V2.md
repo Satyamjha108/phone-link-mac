@@ -35,7 +35,7 @@ Zero-dependency **AES-256-GCM + HKDF-SHA256** framed transport prepared for coor
 ## Rollout Plan (Zero Wire Breakage)
 1. ~~Complete Windows Rust `SecureChannelV2` module matching this spec.~~ (Done)
 2. ~~Add X25519 ephemeral key agreement primitives on macOS & Windows.~~ (Done)
-3. Add Android X25519 (`java.security.KeyPairGenerator.getInstance("XDH")`, API 33+ or BouncyCastle fallback for API 26+).
+3. ~~Add Android X25519 (`java.security.KeyPairGenerator.getInstance("XDH")`, API 33+).~~ (Done in `SecureChannelV2.kt`; add BouncyCastle fallback only if supporting API 26-32 v2 clients.)
 4. Flip TCP ports `48721-48724` to `SecureChannel` frames behind `protocol_version: 2` negotiation and test on real Mac + Android hardware.
 5. Move macOS `trustedTokens` to Keychain and Android `session_token` to EncryptedSharedPreferences.
 6. Ship macOS DMG, Android APK, and Windows binary together as `v2.0.0`.
