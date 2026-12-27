@@ -1388,6 +1388,27 @@ struct ContentView: View {
                 Button("New PIN") { store.regeneratePin() }
             }
 
+            VStack(spacing: 6) {
+                Toggle(
+                    "Experimental Bluetooth Call Mode (HFP 1.7)",
+                    isOn: Binding(
+                        get: { store.isExperimentalHfpEnabled },
+                        set: { store.setExperimentalHfpEnabled($0) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .font(.caption.weight(.semibold))
+                Text(store.hfpStatusText)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(store.hfpStatusText.hasPrefix("Blocked") ? .orange : .secondary)
+                    .textSelection(.enabled)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.white.opacity(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: 460)
+
             Text("Admin: Satyam Kumar • Phone Link for Mac v2.0")
                 .font(.footnote.bold())
                 .foregroundStyle(.cyan)

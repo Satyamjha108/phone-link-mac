@@ -62,8 +62,12 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var isFocusActive: Bool = false
     @Published public var focusRemainingSeconds: Int = 0
     @Published public var batteryAlertMessage: String?
+    @Published public var isExperimentalHfpEnabled: Bool = false
+    @Published public var hfpStatusText: String = "Off (opt-in experimental)"
+    @Published public var hfpCallState: HfpCallState = .idle
 
     private let server = PhoneLinkServer()
+    private let hfpServer = HfpHandsFreeServer()
     private let audioBridge = CallAudioBridge()
     private let fileServer = FileTransferServer()
     private let screenMirrorServer = ScreenMirrorServer()
@@ -98,6 +102,7 @@ public final class PhoneLinkStore: ObservableObject {
     public init(autoStart: Bool = true) {
         self.pairingPin = server.currentPin
         server.delegate = self
+        hfpServer.delegate = self
         fileServer.delegate = self
         screenMirrorServer.delegate = self
         audioBridge.onMicAudioPacket = { [weak self] pcm in
@@ -617,6 +622,59 @@ extension PhoneLinkStore: ScreenMirrorDelegate {
             if self.activeCall == nil {
                 self.stopCallAudioBridge()
             }
+        }
+    }
+}
+
+extension PhoneLinkStore {
+    public func setExperimentalHfpEnabled(_ enabled: Bool) {
+        isExperimentalHfpEnabled = enabled
+        if enabled {
+            hfpStatusText = "Starting HFP Hands-Free (0x111E)..."
+            hfpServer.start()
+        } else {
+            hfpServer.stop()
+            hfpCallState = .idle
+            hfpStatusText = "Off (opt-in experimental)"
+        }
+    }
+
+    public func hfpAnswerCall() { hfpServer.answerCall() }
+    public func hfpHangUpCall() { hfpServer.hangUpCall() }
+    public func hfpDial(_ number: String) { hfpServer.dial(number: number) }
+}
+
+extension PhoneLinkStore: HfpHandsFreeDelegate {
+    nonisolated public func hfpDidUpdateState(_ state: HfpConnectionState) {
+        Task { @MainActor in
+            switch state {
+            case .disconnected:
+                self.hfpStatusText = self.isExperimentalHfpEnabled ? "Disconnected" : "Off (opt-in experimental)"
+            case .advertising(let ch):
+                self.hfpStatusText = "Advertising HFP HF (RFCOMM Ch \(ch))"
+            case .slcNegotiating(let name):
+                self.hfpStatusText = "Negotiating HFP SLC with \(name)..."
+            case .slcReady(let name, let codec):
+                self.hfpStatusText = "HFP Ready: \(name) (\(codec.rawValue))"
+            case .blocked(let reason):
+                self.hfpStatusText = "Blocked: \(reason)"
+            }
+        }
+    }
+
+    nonisolated public func hfpDidUpdateCallState(_ callState: HfpCallState) {
+        Task { @MainActor in
+            self.hfpCallState = callState
+        }
+    }
+
+    nonisolated public func hfpDidUpdateRemoteVolume(speaker: Int?, mic: Int?) {
+        // Reserved for bidirectional volume UI sync.
+    }
+
+    nonisolated public func hfpDidLogEvent(_ message: String) {
+        Task { @MainActor in
+            self.hfpStatusText = message
         }
     }
 }
