@@ -9,7 +9,7 @@
     <img src="https://img.shields.io/badge/Stack-SwiftUI%20%7C%20Kotlin-6366f1?style=for-the-badge" alt="Stack: SwiftUI | Kotlin" />
     <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="License: MIT" />
     <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v1.0.0-f59e0b?style=for-the-badge" alt="Latest Release v1.0.0" />
+      <img src="https://img.shields.io/badge/Release-v2.0.0-f59e0b?style=for-the-badge" alt="Latest Release v2.0.0" />
     </a>
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi%20%E2%80%A2%20Zero%20Cloud-14b8a6?style=for-the-badge" alt="100% Local Wi-Fi • Zero Cloud" />
     <a href="https://releaseszn.com/p/phone-link-mac?ref=badge">
@@ -18,7 +18,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"><strong>⬇ Download DMG &amp; APK (v1.0.0)</strong></a> ·
+    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"><strong>⬇ Download DMG, APK &amp; EXE (v2.0.0)</strong></a> ·
     <a href="#quick-start--installation">Quick Start</a> ·
     <a href="#architecture">Architecture</a> ·
     <a href="docs/PROTOCOL.md">Wire Protocol</a>
@@ -31,7 +31,8 @@
 
 Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity & iPhone Mirroring** — but connecting an **Android phone to macOS** seamlessly over Wi-Fi has always required fragmented tools. **Phone Link for Mac** unifies everything into a native **SwiftUI Liquid Glass** macOS app and a lightweight **Kotlin** Android companion.
 
-- **100% Local-First & Private**: No cloud relays, no accounts, no telemetry. All traffic stays on your local Wi-Fi with 6-digit PIN pairing and persistent session tokens.
+- **100% Local-First & Private**: No cloud relays, no accounts, no telemetry. All traffic stays on your local Wi-Fi with CSPRNG 6-digit PIN pairing, constant-time auth checks, 5-attempt lockout, and persistent session tokens.
+- **v2.0 Security & Experimental HFP**: Cross-platform `SecureChannel v2` (AES-256-GCM + HKDF-SHA256 + X25519) primitives across macOS, Android, and Windows, plus an opt-in **Experimental Bluetooth Call Mode (HFP 1.7)** toggle under *Pair &amp; Privacy*.
 - **Privacy Lock**: One-click toggle in the Mac sidebar blurs/hides notification and message previews during screen shares or meetings.
 
 ---
@@ -50,7 +51,7 @@ Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity &
 
 ## Visual Preview & Architecture
 
-| macOS Liquid Glass Dashboard | Android Companion (v1.0.0) |
+| macOS Liquid Glass Dashboard | Android Companion (v2.0.0) |
 | :---: | :---: |
 | <img src="assets/screenshot-macos.jpg" alt="Phone Link for Mac Liquid Glass Dashboard" width="620" /> | <img src="assets/screenshot-android.png" alt="Phone Link Android Companion App" width="220" /> |
 
