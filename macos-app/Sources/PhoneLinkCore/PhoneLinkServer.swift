@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Security
 import Darwin
 
 public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
@@ -28,6 +29,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
     public private(set) var currentPin: String
     private var trustedTokens: Set<String>
     private let defaultsKey = "com.phonelink.mac.trustedTokens"
+    private var failedPinAttempts = 0
+    private var pinLockoutUntil: Date?
+    private static let maxReceiveBufferBytes = 1_048_576
+    private static let maxFailedPinAttempts = 5
+    private static let pinLockoutSeconds: TimeInterval = 30
 
     public init() {
         self.currentPin = Self.generatePin()
@@ -258,6 +264,11 @@ public final class PhoneLinkServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             if let data, !data.isEmpty {
+                if self.receiveBuffer.count + data.count > Self.maxReceiveBufferBytes {
+                    self.receiveBuffer.removeAll()
+                    connection.cancel()
+                    return
+                }
                 self.receiveBuffer.append(data)
                 self.processBuffer(on: connection)
             }
@@ -284,10 +295,15 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private func handleDecodedMessage(_ message: IncomingWireMessage, on connection: NWConnection) {
         switch message {
         case .pairRequest(_, let req):
-            let tokenValid = req.token.map { trustedTokens.contains($0) } ?? false
-            let pinValid = req.pin == currentPin
+            let isLockedOut = pinLockoutUntil.map { Date() < $0 } ?? false
+            let tokenValid = req.token.map { candidate in
+                trustedTokens.contains { Self.constantTimeEquals($0, candidate) }
+            } ?? false
+            let pinValid = !isLockedOut && Self.constantTimeEquals(req.pin, currentPin)
 
             if tokenValid || pinValid {
+                failedPinAttempts = 0
+                pinLockoutUntil = nil
                 let issuedToken = (tokenValid ? req.token : nil) ?? UUID().uuidString
                 trustedTokens.insert(issuedToken)
                 UserDefaults.standard.set(Array(trustedTokens), forKey: defaultsKey)
@@ -308,6 +324,13 @@ public final class PhoneLinkServer: @unchecked Sendable {
                 }
                 delegate?.serverDidPair(deviceName: req.deviceName, deviceId: req.deviceId, sessionToken: issuedToken, peerHost: peerIP)
             } else {
+                if !isLockedOut {
+                    failedPinAttempts += 1
+                    if failedPinAttempts >= Self.maxFailedPinAttempts {
+                        pinLockoutUntil = Date().addingTimeInterval(Self.pinLockoutSeconds)
+                        failedPinAttempts = 0
+                    }
+                }
                 let ack = WireEnvelope(
                     type: .pairAck,
                     payload: PairAckPayload(
@@ -331,7 +354,29 @@ public final class PhoneLinkServer: @unchecked Sendable {
     }
 
     public static func generatePin() -> String {
-        String(format: "%06d", Int.random(in: 0...999_999))
+        let upperBound: UInt32 = 1_000_000
+        let limit = UInt32.max - (UInt32.max % upperBound)
+        var value: UInt32 = 0
+        repeat {
+            let status = withUnsafeMutableBytes(of: &value) { raw in
+                SecRandomCopyBytes(kSecRandomDefault, raw.count, raw.baseAddress!)
+            }
+            if status != errSecSuccess {
+                return String(format: "%06d", Int.random(in: 0...999_999))
+            }
+        } while value >= limit
+        return String(format: "%06d", value % upperBound)
+    }
+
+    public static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs.utf8)
+        let b = Array(rhs.utf8)
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<a.count {
+            diff |= a[i] ^ b[i]
+        }
+        return diff == 0
     }
 
     public static func localWiFiIPAddress() -> String {
@@ -432,9 +477,14 @@ extension PhoneLinkServer {
             guard let message = try? WireCodec.decode(lineData: lineData) else { return }
             switch message {
             case .pairRequest(_, let req):
-                let tokenValid = req.token.map { self.trustedTokens.contains($0) } ?? false
-                let pinValid = req.pin == self.currentPin
+                let isLockedOut = self.pinLockoutUntil.map { Date() < $0 } ?? false
+                let tokenValid = req.token.map { candidate in
+                    self.trustedTokens.contains { Self.constantTimeEquals($0, candidate) }
+                } ?? false
+                let pinValid = !isLockedOut && Self.constantTimeEquals(req.pin, self.currentPin)
                 if tokenValid || pinValid {
+                    self.failedPinAttempts = 0
+                    self.pinLockoutUntil = nil
                     let issuedToken = (tokenValid ? req.token : nil) ?? UUID().uuidString
                     self.trustedTokens.insert(issuedToken)
                     UserDefaults.standard.set(Array(self.trustedTokens), forKey: self.defaultsKey)
