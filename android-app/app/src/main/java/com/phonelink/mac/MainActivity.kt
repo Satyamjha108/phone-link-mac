@@ -129,7 +129,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
         }
         val adminSubtitle = TextView(this).apply {
-            text = "Admin: Satyam Kumar  •  v1.0"
+            text = "Admin: Satyam Kumar  •  v2.0"
             textSize = 12.5f
             setTextColor(Color.parseColor("#38BDF8"))
             setPadding(0, 4, 0, 0)
@@ -359,7 +359,7 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(rootBtn)
 
         val footer = TextView(this).apply {
-            text = "Admin: Satyam Kumar • Phone Link for Mac v1.0"
+            text = "Admin: Satyam Kumar • Phone Link for Mac v2.0"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#64748B"))
