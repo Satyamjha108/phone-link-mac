@@ -1,7 +1,7 @@
 # Launch & Backlink Kit — Phone Link for Mac
 
 Direct links to include everywhere:
-- **Landing Page**: https://satyamjha108.github.io/phone-link-mac/
+- **Landing Page**: https://satyamkumar.me/phone-link-mac/
 - **GitHub Repo**: https://github.com/Satyamjha108/phone-link-mac
 - **Downloads (DMG + APK)**: https://github.com/Satyamjha108/phone-link-mac/releases/latest
 
@@ -24,7 +24,7 @@ I tried existing tools, but wanted a **native macOS SwiftUI app** with a clean L
 
 100% local Wi-Fi (Bonjour discovery + 6-digit PIN). Both the prebuilt **`.dmg`** (macOS 14+) and **`.apk`** (Android 8+) are available to download.
 
-- Landing Page: https://satyamjha108.github.io/phone-link-mac/
+- Landing Page: https://satyamkumar.me/phone-link-mac/
 - GitHub & Releases: https://github.com/Satyamjha108/phone-link-mac
 
 Would love feedback from fellow Mac + Android users!
@@ -46,7 +46,7 @@ Hey r/Android! I built a native **Phone Link for Mac** companion app in Kotlin +
 
 No accounts, no telemetry—everything stays on your local Wi-Fi.
 
-- Project Site: https://satyamjha108.github.io/phone-link-mac/
+- Project Site: https://satyamkumar.me/phone-link-mac/
 - Source & APK (`v2.2.0`): https://github.com/Satyamjha108/phone-link-mac
 
 ---
@@ -66,7 +66,7 @@ Hi HN! I built Phone Link for Mac (MIT) because I wanted a native macOS equivale
 
 macOS app is built with SwiftUI + `Network.framework` (`macOS 14+`); Android companion is Kotlin (`minSdk 26`).
 
-- Live overview: https://satyamjha108.github.io/phone-link-mac/
+- Live overview: https://satyamkumar.me/phone-link-mac/
 - Repo & prebuilt DMG/APK: https://github.com/Satyamjha108/phone-link-mac
 
 ---
@@ -96,7 +96,7 @@ Building on modern Android (`targetSdk 34`) surfaced several real-world edge cas
 On the Mac side, `PhoneLinkCore` isolates all networking and state from `PhoneLinkMac` (SwiftUI). Using `.ultraThinMaterial`, a Menu Bar popover (`MenuBarExtra`), and a `DashboardUIState` `@StateObject` hoisted to the `App` root ensures background battery updates never reset the active tab.
 
 You can download the prebuilt macOS `.dmg` and Android `.apk` or explore the source code on GitHub:
-- **Landing Page**: https://satyamjha108.github.io/phone-link-mac/
+- **Landing Page**: https://satyamkumar.me/phone-link-mac/
 - **GitHub Repository**: https://github.com/Satyamjha108/phone-link-mac
 
 ---
@@ -110,5 +110,5 @@ You can download the prebuilt macOS `.dmg` and Android `.apk` or explore the sou
 
 ### For `serhii-londar/open-source-mac-os-apps`
 ```markdown
-- [Phone Link for Mac](https://github.com/Satyamjha108/phone-link-mac) - Native Microsoft Phone Link alternative for macOS & Android over local Wi-Fi with screen mirroring, call audio, SMS inbox, and file explorer. ([Landing Page](https://satyamjha108.github.io/phone-link-mac/))
+- [Phone Link for Mac](https://github.com/Satyamjha108/phone-link-mac) - Native Microsoft Phone Link alternative for macOS & Android over local Wi-Fi with screen mirroring, call audio, SMS inbox, and file explorer. ([Landing Page](https://satyamkumar.me/phone-link-mac/))
 ```
