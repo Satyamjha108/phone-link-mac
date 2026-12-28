@@ -4,16 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <script>
-      try {
-        const s = localStorage.getItem("plm-color-scheme");
-        if (s === "light" || s === "dark") {
-          document.querySelector('meta[name="color-scheme"]').content = s;
-          document.documentElement.dataset.theme = s;
-        }
-      } catch {}
-    </script>
-    <title>Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
+    <script src="./js/theme-init.js"></script>
+    <title>Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android</title>
     <meta
       name="description"
       content="Connect your Android phone to your Mac over local Wi-Fi with zero cloud servers. Mirror notifications, cast &amp; control your Android screen at 22 FPS, answer/place calls with Mac mic &amp; speakers, sync SMS, photos, and explore phone files."
@@ -25,12 +21,12 @@
     <meta name="author" content="Satyam Kumar" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://satyamkumar.me/phone-link-mac/" />
-    <link rel="icon" type="image/png" href="./assets/AppIcon-1024.png" />
+    <link rel="icon" type="image/png" href="./assets/favicon-64.png" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Phone Link for Mac" />
-    <meta property="og:title" content="Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+    <meta property="og:title" content="Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android" />
     <meta
       property="og:description"
       content="100% local Wi-Fi Android-to-macOS continuity suite: notifications, 22 FPS screen mirroring + touch control, two-way call audio, SMS inbox, gallery photos, and file explorer."
@@ -40,7 +36,7 @@
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Phone Link for Mac — Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+    <meta name="twitter:title" content="Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android" />
     <meta
       name="twitter:description"
       content="Connect Android to Mac over local Wi-Fi. Screen mirroring, calls, SMS inbox, notifications, and file explorer in SwiftUI &amp; Kotlin."
@@ -79,350 +75,1021 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="scroll-rail" aria-hidden="true">
+      <span id="scroll-rail-fill" class="scroll-rail-fill"></span>
+    </div>
 
-    <!-- Floating Liquid Glass Pill Header -->
-    <header class="topbar">
-      <div class="topbar-inner glass">
-        <a href="#top" class="brand">
-          <img src="./assets/AppIcon-1024.png" alt="Phone Link for Mac icon" width="26" height="26" class="brand-icon" />
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="wordmark">
+          <img
+            src="./assets/favicon-64.png"
+            alt="Phone Link for Mac icon"
+            width="22"
+            height="22"
+            class="wordmark-icon"
+          />
           <span>Phone Link for Mac</span>
-          <span class="ver mono">v2.0.0</span>
+          <span class="wordmark-ver">v2.0.0</span>
         </a>
 
-        <nav class="nav-links" aria-label="Primary">
-          <a href="#showcase">Preview</a>
-          <a href="#features">Features</a>
-          <a href="#architecture">Protocol</a>
-          <a href="#compare">Compare</a>
-          <a href="#security">Security</a>
+        <nav aria-label="Primary navigation">
+          <ul class="nav-list">
+            <li><a href="#doors">Doors</a></li>
+            <li><a href="#showcase">Proof</a></li>
+            <li><a href="#architecture">Protocol</a></li>
+            <li><a href="#compare">Compare</a></li>
+            <li><a href="#security">Security</a></li>
+          </ul>
         </nav>
 
-        <div class="nav-actions">
-          <button type="button" id="theme-toggle" class="icon-btn" aria-label="Toggle color theme" title="Toggle theme">
-            <span class="t-dark" aria-hidden="true">☀</span>
-            <span class="t-light" aria-hidden="true">☾</span>
-          </button>
-          <a href="https://github.com/Satyamjha108/phone-link-mac" target="_blank" rel="noopener noreferrer" class="btn-ghost mono">GitHub</a>
-          <a href="#download" class="btn-primary-sm">Download</a>
+        <div class="header-actions">
+          <button type="button" id="theme-toggle" class="theme-btn">Paper</button>
+          <a
+            href="https://github.com/Satyamjha108/phone-link-mac"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm"
+            >GitHub</a
+          >
+          <a href="#download" class="btn btn-primary btn-sm">Download</a>
         </div>
       </div>
     </header>
 
-    <main id="top" class="container">
-      <!-- HERO -->
-      <section class="hero reveal">
-        <div class="hero-pill mono">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span>#1 on Google · “phone link mac github” · zero cloud · MIT</span>
-        </div>
+    <main id="main">
+      <!-- HERO: Three.js architectural monolith stage -->
+      <section id="top" class="hero-stage" aria-labelledby="hero-title">
+        <canvas id="hero-canvas" class="scene-canvas" aria-hidden="true"></canvas>
 
-        <h1 class="hero-title">
-          The Native <span class="grad-text">Phone Link</span><br />
-          for macOS &amp; Android.
-        </h1>
+        <div class="container hero-inner">
+          <div>
+            <div class="hero-kicker hero-stagger">
+              <span class="status-square" aria-hidden="true"></span>
+              <span>#1 on Google: "phone link mac github"</span>
+              <span>Local Wi-Fi</span>
+              <span>MIT License</span>
+            </div>
 
-        <p class="hero-sub">
-          Mirror notifications, cast &amp; control your Android screen at <strong>22 FPS</strong>, answer calls with your
-          Mac mic &amp; speakers, sync SMS &amp; photos, and browse phone files over local Wi-Fi,
-          <strong>zero cloud relays, zero ADB required</strong>.
-        </p>
+            <h1 id="hero-title" class="hero-title hero-stagger">
+              Native <em>Phone Link</em><br />for macOS &amp; Android.
+            </h1>
 
-        <div class="hero-ctas">
-          <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-            Download DMG &amp; APK ↗
-          </a>
-          <button type="button" id="copy-brew" class="brew-pill mono" title="Click to copy Homebrew command">
-            <span class="prompt">$</span>
-            <span>brew install --cask satyamjha108/tap/phone-link-mac</span>
-            <span class="copy-tag">COPY</span>
-          </button>
-        </div>
+            <p class="hero-summary hero-stagger">
+              Mirror notifications, cast and control your Android screen at <strong>22 FPS</strong>,
+              answer calls with your Mac mic and speakers, sync SMS and photos, and browse phone files
+              over local Wi-Fi with <strong>zero cloud relays</strong> and <strong>zero ADB required</strong>.
+            </p>
 
-        <div class="hero-frame glass">
-          <div class="frame-bar mono">
-            <span class="dots"><i></i><i></i><i></i></span>
-            <span>Phone Link for Mac · SwiftUI + Kotlin Continuity</span>
-            <span class="frame-badge">LOCAL WI-FI · v2.0.0</span>
+            <div class="hero-cta-row hero-stagger">
+              <a
+                href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary"
+                >Download v2.0.0</a
+              >
+              <a href="#showcase" class="btn">Inspect Proof</a>
+            </div>
+
+            <button
+              type="button"
+              id="copy-brew"
+              class="cmd-pill hero-stagger"
+              aria-label="Copy Homebrew install command"
+            >
+              <span class="cmd-prompt" aria-hidden="true">$</span>
+              <span class="cmd-text">brew install --cask satyamjha108/tap/phone-link-mac</span>
+              <span class="cmd-tag">Copy</span>
+            </button>
           </div>
-          <img
-            src="./assets/hero-phonelink-mac.jpg"
-            alt="Phone Link for Mac running across MacBook Pro and Android smartphone over local Wi-Fi"
-            class="hero-img"
-            width="1408"
-            height="768"
-            fetchpriority="high"
-          />
+
+          <aside class="hero-ledger hero-stagger" aria-label="Release specification ledger">
+            <div class="ledger-row">
+              <span class="ledger-label">Version</span>
+              <span class="ledger-value">v2.0.0 (MIT)</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-label">Targets</span>
+              <span class="ledger-value">macOS 14+ / Android 8+</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-label">Discovery</span>
+              <span class="ledger-value">Bonjour _phonelink._tcp.</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-label">Transport</span>
+              <span class="ledger-value">TCP 48721-48724 + BT</span>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-label">Security</span>
+              <span class="ledger-value">PeerGuard + SecureChannel v2</span>
+            </div>
+          </aside>
+        </div>
+
+        <div class="container hero-plate-wrap hero-stagger">
+          <figure class="hero-plate">
+            <div class="hero-plate-meta">
+              <span>Plate 00 / SwiftUI + Kotlin Continuity Suite</span>
+              <span>Local Wi-Fi / Release v2.0.0</span>
+            </div>
+            <picture>
+              <source srcset="./assets/hero-phonelink-mac.webp" type="image/webp" />
+              <img
+                src="./assets/hero-phonelink-mac.jpg"
+                alt="Phone Link for Mac running across MacBook Pro and Android smartphone over local Wi-Fi"
+                class="hero-plate-img"
+                width="1344"
+                height="756"
+                fetchpriority="high"
+              />
+            </picture>
+          </figure>
+        </div>
+
+        <div class="container hero-footer-strip">
+          <span>Scroll to step through the continuity doors</span>
+          <button type="button" id="scene-toggle" class="scene-toggle">Pause 3D</button>
         </div>
       </section>
 
       <!-- METRICS STRIP -->
-      <section class="metrics reveal" aria-label="Key benchmarks">
-        <div class="metric-card glass">
-          <strong class="mono accent-cy">#1</strong>
-          <span>Google rank for “phone link mac github”</span>
-        </div>
-        <div class="metric-card glass">
-          <strong class="mono accent-mt">22 FPS</strong>
-          <span>Screen mirroring + touch control</span>
-        </div>
-        <div class="metric-card glass">
-          <strong class="mono accent-in">0</strong>
-          <span>Cloud relays or third-party servers</span>
-        </div>
-        <div class="metric-card glass">
-          <strong class="mono accent-em">4 Ports</strong>
-          <span>Local TCP 48721–48724 + PeerGuard</span>
+      <section class="metrics-band" aria-label="Key benchmarks">
+        <div class="container metrics-grid">
+          <div class="metric-cell">
+            <strong class="metric-value is-accent">#1</strong>
+            <span class="metric-label">Google rank for "phone link mac github"</span>
+          </div>
+          <div class="metric-cell">
+            <strong class="metric-value">22 FPS</strong>
+            <span class="metric-label">Screen mirroring + touch control</span>
+          </div>
+          <div class="metric-cell">
+            <strong class="metric-value is-copper">0</strong>
+            <span class="metric-label">Cloud relays or user accounts</span>
+          </div>
+          <div class="metric-cell">
+            <strong class="metric-value">4 Ports</strong>
+            <span class="metric-label">Local TCP 48721-48724 + PeerGuard</span>
+          </div>
         </div>
       </section>
 
-      <!-- INTERACTIVE REAL APP SHOWCASE -->
-      <section id="showcase" class="section reveal" aria-labelledby="showcase-heading">
-        <div class="section-head">
-          <span class="eyebrow mono">REAL RUNNING BUILDS · ZERO FAKE RENDERS</span>
-          <h2 id="showcase-heading">Inspect the live macOS &amp; Android apps.</h2>
-          <p class="section-sub">Switch tabs below to preview real screenshots and the live screen-mirror demo GIF.</p>
-        </div>
-
-        <div class="preview-card glass">
-          <div class="preview-bar">
-            <span class="dots"><i></i><i></i><i></i></span>
-            <div class="preview-tabs" role="tablist" aria-label="App previews">
-              <button type="button" class="p-tab is-active" role="tab" aria-selected="true" data-preview="mac">macOS Dashboard</button>
-              <button type="button" class="p-tab" role="tab" aria-selected="false" data-preview="gif">Live Demo GIF</button>
-              <button type="button" class="p-tab" role="tab" aria-selected="false" data-preview="android">Android App</button>
-              <button type="button" class="p-tab" role="tab" aria-selected="false" data-preview="setup">Setup Flow</button>
+      <!-- SECTION 01: 4 INTERACTIVE 3D SWINGING CONTINUITY DOORS -->
+      <section id="doors" class="band" aria-labelledby="doors-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">01 / Continuity Doors</span>
+              <h2 id="doors-title" class="section-title">
+                Inspect behind <em>every port</em>
+              </h2>
             </div>
-            <span class="mono" style="font-size:11px;color:var(--muted);">v2.0.0</span>
-          </div>
-          <div class="preview-stage">
-            <img src="./assets/screenshot-macos.jpg" alt="Phone Link for Mac macOS Liquid Glass dashboard" class="preview-img is-active" data-preview-img="mac" />
-            <img src="./assets/demo.gif" alt="Phone Link for Mac live screen mirroring demo GIF" class="preview-img" data-preview-img="gif" loading="lazy" />
-            <img src="./assets/screenshot-android.png" alt="Phone Link for Mac Android companion app" class="preview-img" data-preview-img="android" loading="lazy" />
-            <img src="./assets/screenshot-android-setup.png" alt="Phone Link for Mac Android permission setup screen" class="preview-img" data-preview-img="setup" loading="lazy" />
-            <p id="preview-caption" class="preview-caption">macOS Dashboard (SwiftUI + Network.framework, real screenshot)</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- FEATURES BENTO -->
-      <section id="features" class="section reveal" aria-labelledby="feat-heading">
-        <div class="section-head">
-          <span class="eyebrow mono">SWIFTUI · KOTLIN · NETWORK.FRAMEWORK</span>
-          <h2 id="feat-heading">Everything Phone Link does, natively on Mac.</h2>
-          <p class="section-sub">Keep your phone charging across the room while staying in flow on macOS.</p>
-        </div>
-
-        <div class="bento-grid">
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-cy">REAL-TIME</span>
-            <h3>Live Notifications &amp; Privacy Lock</h3>
-            <p>Mirror WhatsApp, Google Messages, Gmail, and all Android alerts to macOS Notification Center &amp; Menu Bar. Toggle Privacy Lock to blur previews during screen shares.</p>
-          </div>
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-mt">22 FPS MIRROR</span>
-            <h3>Screen Mirroring &amp; Touch Control</h3>
-            <p>Cast your Android screen via <code>MediaProjection</code> and click, swipe, or trigger Back / Home / Recents from your Mac using <code>AccessibilityService</code>.</p>
-          </div>
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-in">FULL-DUPLEX</span>
-            <h3>Dialer &amp; Two-Way Call Audio</h3>
-            <p>Place calls via <code>TelecomManager.placeCall</code>, Answer / Decline / Mute / End, and talk through your Mac microphone &amp; speakers via <code>AVAudioEngine</code>.</p>
-          </div>
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-cy">TWO-PANE</span>
-            <h3>SMS &amp; Google Messages Inbox</h3>
-            <p>Browse complete SMS conversation threads with contact name lookup, receive incoming texts in real time, and reply right from macOS.</p>
-          </div>
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-em">LAN SPEED</span>
-            <h3>Full Phone File Explorer</h3>
-            <p>Navigate <code>Downloads</code>, <code>DCIM</code>, and <code>Documents</code>, download to <code>~/Downloads/PhoneLink/</code>, or drag-and-drop upload files straight to Android.</p>
-          </div>
-          <div class="bento-card glass">
-            <span class="b-tag mono accent-am">FLOW</span>
-            <h3>Auto-OTP, Focus Sync &amp; Utilities</h3>
-            <p>Auto-copies incoming SMS/app OTPs to your Mac clipboard, syncs Focus sessions to Android DND, shares clipboard text, and rings Find My Phone.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- INTERACTIVE 4-PORT TCP ARCHITECTURE -->
-      <section id="architecture" class="section reveal" aria-labelledby="arch-heading">
-        <div class="section-head">
-          <span class="eyebrow mono">BONJOUR DISCOVERY · _phonelink._tcp. · PEERGUARD</span>
-          <h2 id="arch-heading">Interactive 4-Port Local TCP Architecture</h2>
-          <p class="section-sub">Click any port below to inspect its exact wire protocol: zero cloud hops, zero external brokers.</p>
-        </div>
-
-        <div class="ports-grid">
-          <button type="button" class="port-card glass is-active" data-port="48721">
-            <span class="port-badge mono">TCP 48721</span>
-            <h4>Control &amp; Messaging</h4>
-            <p>JSON pairing, notifications, SMS, contacts, clipboard &amp; touch events.</p>
-          </button>
-          <button type="button" class="port-card glass" data-port="48722">
-            <span class="port-badge mono">TCP 48722</span>
-            <h4>Call Audio Stream</h4>
-            <p>16 kHz, 16-bit mono PCM duplex audio bridge via AVAudioEngine.</p>
-          </button>
-          <button type="button" class="port-card glass" data-port="48723">
-            <span class="port-badge mono">TCP 48723</span>
-            <h4>File &amp; Photo Transfer</h4>
-            <p>Binary LAN socket for File Explorer &amp; full-res photos.</p>
-          </button>
-          <button type="button" class="port-card glass" data-port="48724">
-            <span class="port-badge mono">TCP 48724</span>
-            <h4>Screen Mirror Stream</h4>
-            <p>Length-prefixed JPEG frames from MediaProjection at ~22 FPS.</p>
-          </button>
-        </div>
-
-        <div class="term-window glass">
-          <div class="term-header mono">
-            <span class="dots"><i></i><i></i><i></i></span>
-            <span id="proto-label">tcp://_phonelink._tcp.local:48721 · Control &amp; Messaging</span>
-            <button type="button" class="term-copy" id="copy-proto">COPY</button>
-          </div>
-          <pre id="proto-output" class="term-body mono" aria-live="polite"></pre>
-        </div>
-      </section>
-
-      <!-- COMPARISON TABLE -->
-      <section id="compare" class="section reveal" aria-labelledby="cmp-heading">
-        <div class="section-head">
-          <span class="eyebrow mono">SIDE-BY-SIDE</span>
-          <h2 id="cmp-heading">How Phone Link for Mac compares.</h2>
-        </div>
-
-        <div class="table-wrap glass">
-          <table>
-            <thead>
-              <tr>
-                <th>Capability</th>
-                <th class="col-pl">Phone Link for Mac</th>
-                <th>Microsoft Phone Link</th>
-                <th>KDE Connect</th>
-                <th>AirDroid</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>macOS Native SwiftUI</td>
-                <td class="col-pl yes">✓ Native</td>
-                <td class="no">Windows only</td>
-                <td>Qt wrapper</td>
-                <td>Web / Electron</td>
-              </tr>
-              <tr>
-                <td>Two-way Call Audio on Mac</td>
-                <td class="col-pl yes">✓ Built-in</td>
-                <td class="yes">✓ (Windows)</td>
-                <td class="no">—</td>
-                <td class="no">Paid</td>
-              </tr>
-              <tr>
-                <td>Screen Mirror + Touch (No ADB)</td>
-                <td class="col-pl yes">✓ 22 FPS</td>
-                <td class="yes">✓ (Windows)</td>
-                <td class="no">—</td>
-                <td>Paid / Cloud</td>
-              </tr>
-              <tr>
-                <td>Zero Cloud / Local Wi-Fi Only</td>
-                <td class="col-pl yes">✓ 100% Local</td>
-                <td class="no">Microsoft account</td>
-                <td class="yes">✓ Local</td>
-                <td class="no">Cloud relay</td>
-              </tr>
-              <tr>
-                <td>Homebrew Cask &amp; MIT Open Source</td>
-                <td class="col-pl yes">✓ Free · MIT</td>
-                <td class="no">Closed</td>
-                <td class="yes">✓ Free</td>
-                <td class="no">Freemium</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- SECURITY -->
-      <section id="security" class="section reveal" aria-labelledby="sec-heading">
-        <div class="sec-card glass">
-          <div>
-            <h3 id="sec-heading">Transparent Security &amp; Reproducible Releases</h3>
-            <p>
-              Every release attaches <code>SHA256SUMS.txt</code> built cleanly on GitHub Actions alongside a 6-digit PIN + UUID token +
-              <code>PeerGuard</code> IP gate on secondary ports (<code>48722–48724</code>). Read the full threat model (including
-              honest plaintext-LAN caveats until TLS/AES-GCM ships) in <code>SECURITY.md</code>.
+            <p class="section-lead">
+              Four hinged architectural portals matching the four local channels. Select any door to swing it open and inspect live screenshots and protocol notes.
             </p>
-            <button type="button" id="copy-sha" class="brew-pill mono">
-              <span class="prompt">$</span>
-              <span>shasum -a 256 -c SHA256SUMS.txt</span>
-              <span class="copy-tag">COPY</span>
+          </div>
+
+          <div class="doors-toolbar">
+            <span>Click a door leaf to swing open (-108 deg)</span>
+            <div class="header-actions">
+              <button type="button" id="doors-open-all" class="theme-btn">Open all</button>
+              <button type="button" id="doors-close-all" class="theme-btn">Close all</button>
+            </div>
+          </div>
+
+          <div class="doors-corridor">
+            <!-- Door 01 -->
+            <article class="door-bay" data-door-id="screen">
+              <div class="door-interior">
+                <div class="door-interior-top">
+                  <button type="button" class="door-close-btn" aria-label="Close Screen &amp; Touch door">
+                    Close Door
+                  </button>
+                  <span class="door-port-tag">TCP 48724</span>
+                </div>
+                <div class="door-interior-media-wrap">
+                  <img
+                    src="./assets/demo.gif"
+                    alt="Live Android screen mirroring and touch control demo GIF"
+                    class="door-interior-media"
+                    width="360"
+                    height="821"
+                    loading="lazy"
+                  />
+                </div>
+                <div>
+                  <h3 class="door-interior-title">Screen &amp; Touch</h3>
+                  <p class="door-interior-desc">
+                    MediaProjection JPEG stream at ~22 FPS with AccessibilityService click, swipe, Back, Home, and Recents control.
+                  </p>
+                </div>
+                <p class="door-proto-note">
+                  4-byte BE length prefix + JPEG frame payload. Zero ADB daemon.
+                </p>
+              </div>
+              <button type="button" class="door-leaf" aria-expanded="false" aria-label="Open Screen &amp; Touch door">
+                <div class="door-top">
+                  <span>Door 01</span>
+                  <span>TCP 48724</span>
+                </div>
+                <div class="door-leaf-frame">
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span class="door-handle" aria-hidden="true"></span>
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span>
+                  </div>
+                </div>
+                <div>
+                  <p class="door-label">Screen &amp; Touch</p>
+                  <div class="door-sub">
+                    <span>22 FPS Mirror</span>
+                    <span>Enter</span>
+                  </div>
+                </div>
+              </button>
+            </article>
+
+            <!-- Door 02 -->
+            <article class="door-bay" data-door-id="calls">
+              <div class="door-interior">
+                <div class="door-interior-top">
+                  <button type="button" class="door-close-btn" aria-label="Close Calls &amp; SMS door">
+                    Close Door
+                  </button>
+                  <span class="door-port-tag">TCP 48722</span>
+                </div>
+                <div class="door-interior-media-wrap">
+                  <picture>
+                    <source srcset="./assets/screenshot-macos.webp" type="image/webp" />
+                    <img
+                      src="./assets/screenshot-macos.jpg"
+                      alt="Phone Link for Mac macOS dashboard screenshot"
+                      class="door-interior-media"
+                      width="1024"
+                      height="665"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+                <div>
+                  <h3 class="door-interior-title">Calls &amp; SMS</h3>
+                  <p class="door-interior-desc">
+                    Two-way 16 kHz PCM call audio via AVAudioEngine and TelecomManager, plus full SMS threads and replies.
+                  </p>
+                </div>
+                <p class="door-proto-note">
+                  320-sample frames (20 ms) + optional HFP 1.7 HF RFCOMM module.
+                </p>
+              </div>
+              <button type="button" class="door-leaf" aria-expanded="false" aria-label="Open Calls &amp; SMS door">
+                <div class="door-top">
+                  <span>Door 02</span>
+                  <span>TCP 48722</span>
+                </div>
+                <div class="door-leaf-frame">
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span class="door-handle" aria-hidden="true"></span>
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span>
+                  </div>
+                </div>
+                <div>
+                  <p class="door-label">Calls &amp; SMS</p>
+                  <div class="door-sub">
+                    <span>Duplex Audio</span>
+                    <span>Enter</span>
+                  </div>
+                </div>
+              </button>
+            </article>
+
+            <!-- Door 03 -->
+            <article class="door-bay" data-door-id="files">
+              <div class="door-interior">
+                <div class="door-interior-top">
+                  <button type="button" class="door-close-btn" aria-label="Close Files &amp; Auto-OTP door">
+                    Close Door
+                  </button>
+                  <span class="door-port-tag">TCP 48723</span>
+                </div>
+                <div class="door-interior-media-wrap">
+                  <picture>
+                    <source srcset="./assets/screenshot-android.webp" type="image/webp" />
+                    <img
+                      src="./assets/screenshot-android.png"
+                      alt="Phone Link for Mac Android companion app screenshot"
+                      class="door-interior-media"
+                      width="449"
+                      height="1024"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+                <div>
+                  <h3 class="door-interior-title">Files &amp; Auto-OTP</h3>
+                  <p class="door-interior-desc">
+                    Browse Downloads, DCIM, and Documents over LAN, transfer to ~/Downloads/PhoneLink/, and auto-copy SMS OTPs.
+                  </p>
+                </div>
+                <p class="door-proto-note">
+                  JSON header line + raw binary socket. Zero cloud staging.
+                </p>
+              </div>
+              <button type="button" class="door-leaf" aria-expanded="false" aria-label="Open Files &amp; Auto-OTP door">
+                <div class="door-top">
+                  <span>Door 03</span>
+                  <span>TCP 48723</span>
+                </div>
+                <div class="door-leaf-frame">
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span class="door-handle" aria-hidden="true"></span>
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span>
+                  </div>
+                </div>
+                <div>
+                  <p class="door-label">Files &amp; Auto-OTP</p>
+                  <div class="door-sub">
+                    <span>LAN Binary</span>
+                    <span>Enter</span>
+                  </div>
+                </div>
+              </button>
+            </article>
+
+            <!-- Door 04 -->
+            <article class="door-bay" data-door-id="peerguard">
+              <div class="door-interior">
+                <div class="door-interior-top">
+                  <button type="button" class="door-close-btn" aria-label="Close PeerGuard &amp; LAN door">
+                    Close Door
+                  </button>
+                  <span class="door-port-tag">TCP 48721</span>
+                </div>
+                <div class="door-interior-media-wrap">
+                  <picture>
+                    <source srcset="./assets/screenshot-android-setup.webp" type="image/webp" />
+                    <img
+                      src="./assets/screenshot-android-setup.png"
+                      alt="Phone Link for Mac Android setup permission checklist screenshot"
+                      class="door-interior-media"
+                      width="449"
+                      height="1024"
+                      loading="lazy"
+                    />
+                  </picture>
+                </div>
+                <div>
+                  <h3 class="door-interior-title">PeerGuard &amp; LAN</h3>
+                  <p class="door-interior-desc">
+                    Bonjour discovery, 6-digit PIN + persistent UUID token, IP-locked secondary ports, and Bluetooth fallback.
+                  </p>
+                </div>
+                <p class="door-proto-note">
+                  SecureChannel v2 (X25519 + AES-256-GCM + HKDF) ready for rollout.
+                </p>
+              </div>
+              <button type="button" class="door-leaf" aria-expanded="false" aria-label="Open PeerGuard &amp; LAN door">
+                <div class="door-top">
+                  <span>Door 04</span>
+                  <span>TCP 48721</span>
+                </div>
+                <div class="door-leaf-frame">
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span class="door-handle" aria-hidden="true"></span>
+                  <div class="door-slit-lines" aria-hidden="true">
+                    <span></span><span></span>
+                  </div>
+                </div>
+                <div>
+                  <p class="door-label">PeerGuard &amp; LAN</p>
+                  <div class="door-sub">
+                    <span>Control Plane</span>
+                    <span>Enter</span>
+                  </div>
+                </div>
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 02: REAL MEDIA SHOWCASE TABS (ZERO CLS) -->
+      <section id="showcase" class="band" aria-labelledby="showcase-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">02 / Proof</span>
+              <h2 id="showcase-title" class="section-title">
+                Real builds, <em>unretouched</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Switch between captured macOS and Android builds plus the live screen-mirror demo GIF. Locked viewport prevents layout shift across portrait and landscape frames.
+            </p>
+          </div>
+
+          <div class="showcase-frame">
+            <div class="showcase-bar">
+              <div class="showcase-tabs" role="tablist" aria-label="Application screenshots">
+                <button
+                  type="button"
+                  id="tab-mac"
+                  class="s-tab is-active"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="pane-mac"
+                  data-preview="mac"
+                >
+                  macOS Dashboard
+                </button>
+                <button
+                  type="button"
+                  id="tab-gif"
+                  class="s-tab"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="pane-gif"
+                  tabindex="-1"
+                  data-preview="gif"
+                >
+                  Live Companion Demo
+                </button>
+                <button
+                  type="button"
+                  id="tab-android"
+                  class="s-tab"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="pane-android"
+                  tabindex="-1"
+                  data-preview="android"
+                >
+                  Android App
+                </button>
+                <button
+                  type="button"
+                  id="tab-setup"
+                  class="s-tab"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="pane-setup"
+                  tabindex="-1"
+                  data-preview="setup"
+                >
+                  Setup Guide
+                </button>
+              </div>
+              <span class="showcase-ver">Release v2.0.0</span>
+            </div>
+
+            <div class="showcase-stage">
+              <div
+                id="pane-mac"
+                class="showcase-pane is-active"
+                role="tabpanel"
+                aria-labelledby="tab-mac"
+                aria-hidden="false"
+                data-preview-pane="mac"
+              >
+                <picture>
+                  <source srcset="./assets/screenshot-macos.webp" type="image/webp" />
+                  <img
+                    src="./assets/screenshot-macos.jpg"
+                    alt="Phone Link for Mac SwiftUI dashboard on macOS"
+                    class="showcase-img"
+                    width="1024"
+                    height="665"
+                  />
+                </picture>
+              </div>
+
+              <div
+                id="pane-gif"
+                class="showcase-pane"
+                role="tabpanel"
+                aria-labelledby="tab-gif"
+                aria-hidden="true"
+                data-preview-pane="gif"
+              >
+                <img
+                  src="./assets/demo.gif"
+                  alt="Live companion demo GIF showing Android screen mirroring and remote input"
+                  class="showcase-img"
+                  width="360"
+                  height="821"
+                  loading="lazy"
+                />
+              </div>
+
+              <div
+                id="pane-android"
+                class="showcase-pane"
+                role="tabpanel"
+                aria-labelledby="tab-android"
+                aria-hidden="true"
+                data-preview-pane="android"
+              >
+                <picture>
+                  <source srcset="./assets/screenshot-android.webp" type="image/webp" />
+                  <img
+                    src="./assets/screenshot-android.png"
+                    alt="Phone Link for Mac Android companion app interface"
+                    class="showcase-img"
+                    width="449"
+                    height="1024"
+                    loading="lazy"
+                  />
+                </picture>
+              </div>
+
+              <div
+                id="pane-setup"
+                class="showcase-pane"
+                role="tabpanel"
+                aria-labelledby="tab-setup"
+                aria-hidden="true"
+                data-preview-pane="setup"
+              >
+                <picture>
+                  <source srcset="./assets/screenshot-android-setup.webp" type="image/webp" />
+                  <img
+                    src="./assets/screenshot-android-setup.png"
+                    alt="One-time Android permission setup checklist screen"
+                    class="showcase-img"
+                    width="449"
+                    height="1024"
+                    loading="lazy"
+                  />
+                </picture>
+              </div>
+            </div>
+
+            <div class="showcase-caption-bar">
+              <p id="showcase-caption" class="showcase-caption">
+                macOS Dashboard built in SwiftUI and Network.framework (real screenshot).
+              </p>
+              <span id="showcase-spec" class="showcase-spec">1024 x 665 WEBP | MACOS 14+</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 03: PORT & SECURITY ARCHITECTURE -->
+      <section id="architecture" class="band" aria-labelledby="arch-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">03 / Architecture</span>
+              <h2 id="arch-title" class="section-title">
+                Four local ports, <em>zero cloud</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Devices discover each other directly over Bonjour (<code>_phonelink._tcp.</code>) or local IP, with Bluetooth Classic and BLE GATT fallback when Wi-Fi is unavailable.
+            </p>
+          </div>
+
+          <figure class="arch-diagram-wrap">
+            <svg
+              class="arch-diagram"
+              viewBox="0 0 920 260"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-labelledby="arch-svg-title"
+            >
+              <title id="arch-svg-title">
+                Phone Link for Mac local network diagram connecting macOS SwiftUI and Android Kotlin over TCP ports 48721 to 48724 with Bluetooth fallback and no cloud relay
+              </title>
+              <!-- Outer boundary: Local LAN -->
+              <rect x="275" y="16" width="370" height="228" stroke="currentColor" stroke-opacity="0.3" stroke-dasharray="4 4" />
+              <text x="460" y="34" fill="currentColor" fill-opacity="0.6" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle" letter-spacing="1.5">TRUSTED LOCAL LAN (_PHONELINK._TCP.)</text>
+
+              <!-- macOS Node -->
+              <rect x="24" y="42" width="210" height="176" stroke="currentColor" stroke-width="1.25" />
+              <line x1="24" y1="76" x2="234" y2="76" stroke="currentColor" stroke-opacity="0.35" />
+              <text x="40" y="63" fill="#7a9ab0" font-family="IBM Plex Mono, monospace" font-size="11" letter-spacing="1">MACOS 14+ HOST</text>
+              <text x="40" y="102" fill="currentColor" font-family="Newsreader, Georgia, serif" font-size="22">PhoneLinkMac</text>
+              <text x="40" y="128" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">SwiftUI + Network.framework</text>
+              <text x="40" y="148" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">AVAudioEngine duplex bridge</text>
+              <text x="40" y="168" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">CryptoKit SecureChannel v2</text>
+              <text x="40" y="196" fill="#c86d3b" font-family="IBM Plex Mono, monospace" font-size="10">PeerGuard IP Gate</text>
+
+              <!-- Android Node -->
+              <rect x="686" y="42" width="210" height="176" stroke="currentColor" stroke-width="1.25" />
+              <line x1="686" y1="76" x2="896" y2="76" stroke="currentColor" stroke-opacity="0.35" />
+              <text x="702" y="63" fill="#7a9ab0" font-family="IBM Plex Mono, monospace" font-size="11" letter-spacing="1">ANDROID 8+ PEER</text>
+              <text x="702" y="102" fill="currentColor" font-family="Newsreader, Georgia, serif" font-size="22">PhoneLinkApp</text>
+              <text x="702" y="128" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">Kotlin + java.net.Socket</text>
+              <text x="702" y="148" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">MediaProjection + Accessibility</text>
+              <text x="702" y="168" fill="currentColor" fill-opacity="0.72" font-family="IBM Plex Mono, monospace" font-size="10">TelecomManager + SmsManager</text>
+              <text x="702" y="196" fill="#c86d3b" font-family="IBM Plex Mono, monospace" font-size="10">javax.crypto SecureChannelV2</text>
+
+              <!-- 4 TCP Channels -->
+              <line x1="234" y1="68" x2="686" y2="68" stroke="#7a9ab0" stroke-width="1.2" />
+              <text x="460" y="62" fill="#7a9ab0" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle">TCP 48721 : CONTROL / JSON / PAIRING / SMS / OTP</text>
+
+              <line x1="234" y1="106" x2="686" y2="106" stroke="currentColor" stroke-opacity="0.6" stroke-width="1" />
+              <text x="460" y="100" fill="currentColor" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle">TCP 48722 : 16 KHZ 16-BIT MONO PCM CALL AUDIO</text>
+
+              <line x1="234" y1="144" x2="686" y2="144" stroke="currentColor" stroke-opacity="0.6" stroke-width="1" />
+              <text x="460" y="138" fill="currentColor" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle">TCP 48723 : BINARY FILE &amp; FULL-RES PHOTO TRANSFER</text>
+
+              <line x1="234" y1="182" x2="686" y2="182" stroke="#c86d3b" stroke-width="1.2" />
+              <text x="460" y="176" fill="#c86d3b" font-family="IBM Plex Mono, monospace" font-size="10" text-anchor="middle">TCP 48724 : 22 FPS JPEG SCREEN MIRROR STREAM</text>
+
+              <!-- Bluetooth Fallback -->
+              <line x1="234" y1="214" x2="686" y2="214" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="6 4" />
+              <text x="460" y="232" fill="currentColor" fill-opacity="0.65" font-family="IBM Plex Mono, monospace" font-size="9.5" text-anchor="middle">BLUETOOTH RFCOMM (1-8) + BLE GATT FALLBACK | HFP 1.7 HF (9-16)</text>
+            </svg>
+            <p class="arch-caption">
+              Figure 01 / Flat peer-to-peer LAN topology. No traffic exits your router or hits external servers.
+            </p>
+          </figure>
+
+          <div class="table-wrap">
+            <table class="spec-table">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Purpose</th>
+                  <th>Framing &amp; Auth Gate</th>
+                  <th>Current Transport</th>
+                  <th>SecureChannel v2</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">TCP 48721</td>
+                  <td>Control, pairing, notifications, SMS, contacts, clipboard, touch commands</td>
+                  <td>Newline-delimited JSON; 6-digit PIN + UUID <code>session_token</code></td>
+                  <td><span class="status-pill is-caution">Plaintext TCP</span></td>
+                  <td><span class="status-pill is-ready">X25519 + HKDF Ready</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">TCP 48722</td>
+                  <td>Two-way call audio &amp; media audio bridge</td>
+                  <td>16 kHz, 16-bit mono PCM; <code>PeerGuard</code> paired-IP gate</td>
+                  <td><span class="status-pill is-caution">Plaintext TCP</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">TCP 48723</td>
+                  <td>Phone file explorer &amp; full-resolution photo transfer</td>
+                  <td>JSON header + raw binary bytes; <code>PeerGuard</code> IP gate</td>
+                  <td><span class="status-pill is-caution">Plaintext TCP</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">TCP 48724</td>
+                  <td>Android screen mirroring (~22 FPS)</td>
+                  <td>4-byte BE length + JPEG frame; <code>PeerGuard</code> IP gate</td>
+                  <td><span class="status-pill is-caution">Plaintext TCP</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">BT / HFP</td>
+                  <td>RFCOMM (1-8) / BLE GATT fallback; experimental HFP 1.7 HF (9-16)</td>
+                  <td>Same JSON pairing logic; AT+BRSF / mSBC / CVSD state machine</td>
+                  <td><span class="status-pill">Optional Fallback</span></td>
+                  <td><span class="status-pill">SCO Probe Pending</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="inspector" aria-label="Interactive wire protocol trace inspector">
+            <div class="inspector-head">
+              <div class="port-tabs" role="tablist" aria-label="Select port trace">
+                <button type="button" class="port-tab is-active" role="tab" aria-selected="true" data-port="48721">
+                  48721 Control
+                </button>
+                <button type="button" class="port-tab" role="tab" aria-selected="false" data-port="48722">
+                  48722 Audio
+                </button>
+                <button type="button" class="port-tab" role="tab" aria-selected="false" data-port="48723">
+                  48723 Files
+                </button>
+                <button type="button" class="port-tab" role="tab" aria-selected="false" data-port="48724">
+                  48724 Mirror
+                </button>
+                <button type="button" class="port-tab" role="tab" aria-selected="false" data-port="bt">
+                  BT / HFP
+                </button>
+              </div>
+              <button type="button" id="copy-proto" class="theme-btn">Copy trace</button>
+            </div>
+            <div class="inspector-bar">
+              <span id="proto-label">tcp://_phonelink._tcp.local:48721 | Control &amp; Messaging (JSON-lines)</span>
+              <span>PeerGuard Enabled</span>
+            </div>
+            <pre id="proto-output" class="inspector-body" aria-live="polite"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 04: CAPABILITIES & COMPARISON -->
+      <section id="compare" class="band" aria-labelledby="cmp-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">04 / Capabilities &amp; Comparison</span>
+              <h2 id="cmp-title" class="section-title">
+                Measured against <em>alternatives</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Built natively in SwiftUI and Kotlin to stay lightweight on macOS while keeping your phone connected across your room.
+            </p>
+          </div>
+
+          <div class="ledger-grid">
+            <article class="cap-row">
+              <span class="cap-index">Cap 01 / Real-Time</span>
+              <h3>Live Notifications &amp; Privacy Lock</h3>
+              <p>
+                Mirror WhatsApp, Google Messages, Gmail, and Android alerts to macOS Notification Center and Menu Bar. Toggle Privacy Lock to mask previews during screen shares.
+              </p>
+            </article>
+            <article class="cap-row">
+              <span class="cap-index">Cap 02 / 22 FPS Mirror</span>
+              <h3>Screen Mirroring &amp; Touch Control</h3>
+              <p>
+                Cast your Android display using <code>MediaProjection</code> and send taps, swipes, Back, Home, or Recents directly from macOS through <code>AccessibilityService</code>.
+              </p>
+            </article>
+            <article class="cap-row">
+              <span class="cap-index">Cap 03 / Full-Duplex</span>
+              <h3>Dialer &amp; Two-Way Call Audio</h3>
+              <p>
+                Place calls via <code>TelecomManager.placeCall</code>, manage Answer, Decline, Mute, and End states, and talk through Mac microphone and speakers via <code>AVAudioEngine</code>.
+              </p>
+            </article>
+            <article class="cap-row">
+              <span class="cap-index">Cap 04 / Two-Pane</span>
+              <h3>SMS &amp; Google Messages Inbox</h3>
+              <p>
+                Browse full SMS conversation threads with contact resolution, receive incoming messages live, and send replies right from your Mac keyboard.
+              </p>
+            </article>
+            <article class="cap-row">
+              <span class="cap-index">Cap 05 / LAN Speed</span>
+              <h3>Full Phone File Explorer</h3>
+              <p>
+                Navigate <code>Downloads</code>, <code>DCIM</code>, and <code>Documents</code>, save files to <code>~/Downloads/PhoneLink/</code>, or upload documents directly to Android.
+              </p>
+            </article>
+            <article class="cap-row">
+              <span class="cap-index">Cap 06 / Flow Utilities</span>
+              <h3>Auto-OTP, Focus Sync &amp; Remote Tools</h3>
+              <p>
+                Automatically copy incoming SMS or app OTPs to your Mac clipboard, sync Focus sessions to Android DND, share clipboard text, control media, and ring Find My Phone.
+              </p>
+            </article>
+          </div>
+
+          <div class="table-wrap">
+            <table class="spec-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th class="col-highlight">Phone Link for Mac</th>
+                  <th>Microsoft Phone Link</th>
+                  <th>KDE Connect</th>
+                  <th>AirDroid</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>macOS Native SwiftUI</td>
+                  <td class="col-highlight">Native SwiftUI</td>
+                  <td>Windows only</td>
+                  <td>Qt wrapper</td>
+                  <td>Web / Electron</td>
+                </tr>
+                <tr>
+                  <td>Two-way Call Audio on Mac</td>
+                  <td class="col-highlight">Built-in (PCM)</td>
+                  <td>Windows only</td>
+                  <td>Not included</td>
+                  <td>Paid tier</td>
+                </tr>
+                <tr>
+                  <td>Screen Mirror + Touch (No ADB)</td>
+                  <td class="col-highlight">22 FPS local</td>
+                  <td>Windows only</td>
+                  <td>Not included</td>
+                  <td>Paid / Cloud</td>
+                </tr>
+                <tr>
+                  <td>Zero Cloud / Local Wi-Fi Only</td>
+                  <td class="col-highlight">100% Local</td>
+                  <td>Microsoft account</td>
+                  <td>Local Wi-Fi</td>
+                  <td>Cloud relay</td>
+                </tr>
+                <tr>
+                  <td>Homebrew Cask &amp; License</td>
+                  <td class="col-highlight">Free, MIT</td>
+                  <td>Closed source</td>
+                  <td>Free, GPL</td>
+                  <td>Freemium</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 05: TRANSPARENT SECURITY & TECHNICAL DOCS -->
+      <section id="security" class="band" aria-labelledby="sec-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">05 / Security &amp; Specifications</span>
+              <h2 id="sec-title" class="section-title">
+                Honest threat model, <em>verifiable builds</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Every GitHub Actions release publishes <code>SHA256SUMS.txt</code>. Until X25519 + AES-256-GCM framing flips on across all four ports, run on trusted private Wi-Fi networks only.
+            </p>
+          </div>
+
+          <div class="sec-split">
+            <div class="sec-copy">
+              <h3>Current guarantees &amp; v2 hardening roadmap</h3>
+              <p>
+                Pairing uses a 6-digit PIN and persistent UUID session token. Secondary ports (<code>48722-48724</code>) enforce <code>PeerGuard</code> paired-peer IP matching. Cross-platform <code>SecureChannel v2</code> primitives (Swift CryptoKit, Kotlin <code>javax.crypto</code>, Rust <code>aes-gcm</code>) with X25519 ephemeral key agreement and HKDF-SHA256 per-port keys are implemented and documented prior to wire activation.
+              </p>
+              <button
+                type="button"
+                id="copy-sha"
+                class="cmd-pill"
+                aria-label="Copy SHA-256 checksum verification command"
+              >
+                <span class="cmd-prompt" aria-hidden="true">$</span>
+                <span class="cmd-text">shasum -a 256 -c SHA256SUMS.txt</span>
+                <span class="cmd-tag">Copy</span>
+              </button>
+            </div>
+
+            <ul class="docs-list" aria-label="Technical specification documents">
+              <li>
+                <a href="https://github.com/Satyamjha108/phone-link-mac/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">
+                  <span class="doc-name">SECURITY.md</span>
+                  <span class="doc-desc">Threat model &amp; permissions</span>
+                </a>
+              </li>
+              <li>
+                <a href="./PROTOCOL.md">
+                  <span class="doc-name">PROTOCOL.md</span>
+                  <span class="doc-desc">v2.0 wire messages</span>
+                </a>
+              </li>
+              <li>
+                <a href="./SECURE_CHANNEL_V2.md">
+                  <span class="doc-name">SECURE_CHANNEL_V2.md</span>
+                  <span class="doc-desc">X25519 + AES-256-GCM spec</span>
+                </a>
+              </li>
+              <li>
+                <a href="./HFP_HANDS_FREE.md">
+                  <span class="doc-name">HFP_HANDS_FREE.md</span>
+                  <span class="doc-desc">Bluetooth HFP 1.7 HF notes</span>
+                </a>
+              </li>
+              <li>
+                <a href="./LAUNCH_KIT.md">
+                  <span class="doc-name">LAUNCH_KIT.md</span>
+                  <span class="doc-desc">Release &amp; launch notes</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 06: RELEASE DOWNLOADS -->
+      <section id="download" class="band" aria-labelledby="dl-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">06 / Release v2.0.0</span>
+              <h2 id="dl-title" class="section-title">
+                Install on <em>Mac &amp; Android</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Install both the macOS DMG and Android companion APK from the same verified GitHub release, or install macOS via Homebrew Cask.
+            </p>
+          </div>
+
+          <div class="dl-grid">
+            <a
+              href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="dl-card"
+            >
+              <div class="dl-card-left">
+                <img src="./assets/favicon-64.png" alt="" width="44" height="44" class="dl-card-icon" />
+                <div>
+                  <strong>macOS App (DMG)</strong>
+                  <span>PhoneLinkMac.dmg | macOS 14+</span>
+                </div>
+              </div>
+              <span class="dl-action">Release</span>
+            </a>
+
+            <a
+              href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="dl-card"
+            >
+              <div class="dl-card-left">
+                <img src="./assets/favicon-64.png" alt="" width="44" height="44" class="dl-card-icon" />
+                <div>
+                  <strong>Android Companion (APK)</strong>
+                  <span>PhoneLinkCompanion.apk | Android 8+</span>
+                </div>
+              </div>
+              <span class="dl-action">Release</span>
+            </a>
+          </div>
+
+          <div class="dl-commands">
+            <button
+              type="button"
+              id="copy-brew-dl"
+              class="cmd-pill"
+              aria-label="Copy Homebrew cask install command"
+            >
+              <span class="cmd-prompt" aria-hidden="true">$</span>
+              <span class="cmd-text">brew install --cask satyamjha108/tap/phone-link-mac</span>
+              <span class="cmd-tag">Copy</span>
+            </button>
+
+            <button
+              type="button"
+              id="copy-xattr"
+              class="cmd-pill"
+              aria-label="Copy macOS Gatekeeper quarantine removal command"
+            >
+              <span class="cmd-prompt" aria-hidden="true">$</span>
+              <span class="cmd-text">xattr -cr "/Applications/PhoneLinkMac.app"</span>
+              <span class="cmd-tag">Copy</span>
             </button>
           </div>
-          <div class="sec-actions">
-            <a href="https://github.com/Satyamjha108/phone-link-mac/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="btn">Read SECURITY.md ↗</a>
-          </div>
-        </div>
-      </section>
-
-      <!-- DOWNLOAD MATRIX -->
-      <section id="download" class="section reveal" aria-labelledby="dl-heading">
-        <div class="dl-card glass">
-          <div class="dl-head">
-            <span class="eyebrow mono">VERIFIED SHA256SUMS · RELEASE v2.0.0</span>
-            <h2 id="dl-heading">Download Phone Link for Mac.</h2>
-            <p class="section-sub">Install both the macOS app and Android companion APK from the same verified release.</p>
-          </div>
-          <div class="dl-grid">
-            <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest" target="_blank" rel="noopener noreferrer" class="dl-item">
-              <img src="./assets/AppIcon-1024.png" alt="" width="40" height="40" />
-              <div>
-                <strong>macOS App (DMG)</strong>
-                <span class="mono">PhoneLinkMac.dmg · macOS 14+</span>
-              </div>
-              <span class="dl-arrow">↗</span>
-            </a>
-            <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest" target="_blank" rel="noopener noreferrer" class="dl-item">
-              <img src="./assets/AppIcon-1024.png" alt="" width="40" height="40" />
-              <div>
-                <strong>Android Companion (APK)</strong>
-                <span class="mono">PhoneLinkCompanion.apk · Android 8+</span>
-              </div>
-              <span class="dl-arrow">↗</span>
-            </a>
-          </div>
-          <p class="dl-note mono">
-            macOS Gatekeeper: <code>xattr -cr "/Applications/PhoneLinkMac.app"</code>
+          <p class="dl-note">
+            Ad-hoc signed DMG builds require clearing the quarantine attribute once before first launch until Apple Developer notarization ships.
           </p>
         </div>
       </section>
     </main>
 
-    <footer class="footer container">
-      <div class="footer-inner">
-        <span>Built by <a href="https://satyamkumar.me/" target="_blank" rel="noopener noreferrer">Satyam Kumar</a> · MIT License</span>
-        <div class="footer-links mono">
-          <a href="https://satyamkumar.me/tare-mac/" target="_blank" rel="noopener noreferrer">Tare Suite ↗</a>
-          <a href="https://github.com/Satyamjha108/phone-link-mac" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
-          <a href="./privacy.html">Privacy</a>
-          <a href="./terms.html">Terms</a>
-          <a href="https://github.com/Satyamjha108/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew Tap</a>
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div>
+          <span class="serif">Phone Link for Mac</span>
+          <p class="footer-note">
+            Built by <a href="https://satyamkumar.me/" target="_blank" rel="noopener noreferrer">Satyam Kumar</a> | MIT License | v2.0.0
+          </p>
         </div>
+        <ul class="footer-links">
+          <li><a href="https://satyamkumar.me/tare-mac/" target="_blank" rel="noopener noreferrer">Tare Suite</a></li>
+          <li><a href="https://github.com/Satyamjha108/phone-link-mac" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+          <li><a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a></li>
+          <li><a href="https://github.com/Satyamjha108/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew Tap</a></li>
+          <li><a href="./privacy.html">Privacy</a></li>
+          <li><a href="./terms.html">Terms</a></li>
+        </ul>
       </div>
     </footer>
 
-    <div id="toast" class="toast mono" role="status" aria-live="polite"></div>
-    <script src="./app.js"></script>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="./vendor/gsap.min.js" defer></script>
+    <script src="./vendor/ScrollTrigger.min.js" defer></script>
+    <script type="module" src="./js/app.js"></script>
   </body>
 </html>
