@@ -10,6 +10,9 @@ public final class CallAudioBridge: @unchecked Sendable {
     private var listener: NWListener?
     private var connection: NWConnection?
     private var allowedPeerIP: String?
+    private var sessionKey: Data?
+    private var activeChannel: SecureChannel?
+    private var receiveBuffer = Data()
 
     private var engine: AVAudioEngine?
     private var playerNode: AVAudioPlayerNode?
@@ -148,6 +151,14 @@ public final class CallAudioBridge: @unchecked Sendable {
         queue.async { self.allowedPeerIP = ip }
     }
 
+    public func setSessionKey(_ key: Data?) {
+        queue.async {
+            self.sessionKey = key
+            self.activeChannel = nil
+            self.receiveBuffer.removeAll()
+        }
+    }
+
     private func handleConnection(_ conn: NWConnection) {
         guard PeerGuard.isAllowed(conn, allowedPeerIP: allowedPeerIP) else {
             conn.cancel()
@@ -155,6 +166,16 @@ public final class CallAudioBridge: @unchecked Sendable {
         }
         connection?.cancel()
         connection = conn
+        receiveBuffer.removeAll()
+        if let key = sessionKey {
+            guard let ch = try? SecureChannel(keyData: key, isServer: true) else {
+                conn.cancel()
+                return
+            }
+            activeChannel = ch
+        } else {
+            activeChannel = nil
+        }
         conn.stateUpdateHandler = { [weak self] state in
             if case .ready = state {
                 self?.receiveAudioLoop(on: conn)
@@ -220,7 +241,9 @@ public final class CallAudioBridge: @unchecked Sendable {
         let byteCount = Int(outBuffer.frameLength) * 2
         let data = Data(bytes: int16Ptr[0], count: byteCount)
         if let conn = connection {
-            conn.send(content: data, completion: .contentProcessed { _ in })
+            let outbound = activeChannel.flatMap { try? $0.sealFrame(data) } ?? data
+            if activeChannel != nil && outbound == data { return }
+            conn.send(content: outbound, completion: .contentProcessed { _ in })
         } else {
             onMicAudioPacket?(data)
         }
@@ -233,10 +256,24 @@ public final class CallAudioBridge: @unchecked Sendable {
     }
 
     private func receiveAudioLoop(on conn: NWConnection) {
-        conn.receive(minimumIncompleteLength: 320, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             if let data, !data.isEmpty {
-                self.playWirePCM(data)
+                if let ch = self.activeChannel {
+                    self.receiveBuffer.append(data)
+                    while true {
+                        do {
+                            guard let frame = try SecureChannel.extractNextFrame(from: &self.receiveBuffer) else { break }
+                            let pcm = try ch.openFrame(frame)
+                            self.playWirePCM(pcm)
+                        } catch {
+                            conn.cancel()
+                            return
+                        }
+                    }
+                } else {
+                    self.playWirePCM(data)
+                }
             }
             if !isComplete && error == nil && self.isRunning {
                 self.receiveAudioLoop(on: conn)

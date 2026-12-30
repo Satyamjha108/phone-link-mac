@@ -52,6 +52,7 @@ public final class PhoneLinkStore: ObservableObject {
 
     @Published public var isAudioBridgeActive: Bool = false
     @Published public var isMicMuted: Bool = false
+    @Published public var isEncryptedV2: Bool = false
     @Published public var latestScreenImage: NSImage?
     @Published public var isScreenMirrorActive: Bool = false
     @Published public var explorerPath: String = ""
@@ -554,6 +555,20 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
 
     nonisolated public func serverDidUpdateBluetoothStatus(_ status: String) {
         Task { @MainActor in self.bluetoothServerStatus = status }
+    }
+
+    nonisolated public func serverDidEstablishSecureSession(_ keys: SecureSessionKeys) {
+        self.fileServer.setSessionKey(keys.files)
+        self.screenMirrorServer.setSessionKey(keys.mirror)
+        self.audioBridge.setSessionKey(keys.audio)
+        Task { @MainActor in self.isEncryptedV2 = true }
+    }
+
+    nonisolated public func serverDidClearSecureSession() {
+        self.fileServer.setSessionKey(nil)
+        self.screenMirrorServer.setSessionKey(nil)
+        self.audioBridge.setSessionKey(nil)
+        Task { @MainActor in self.isEncryptedV2 = false }
     }
 
     nonisolated public func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?) {

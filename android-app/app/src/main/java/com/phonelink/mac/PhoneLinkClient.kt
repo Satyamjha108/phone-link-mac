@@ -19,15 +19,18 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
+import android.util.Base64
 import android.util.Log
 import android.view.KeyEvent
 import org.json.JSONObject
-import java.io.BufferedReader
+import java.io.BufferedInputStream
 import java.io.BufferedWriter
-import java.io.InputStreamReader
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.security.KeyPair
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,6 +47,12 @@ object PhoneLinkClient {
 
     private var socket: Socket? = null
     private var writer: BufferedWriter? = null
+    private var tcpOut: OutputStream? = null
+    @Volatile private var controlChannel: SecureChannelV2? = null
+    @Volatile var sessionKeys: SecureChannelV2.SessionKeys? = null
+        private set
+    private var pendingKeyPair: KeyPair? = null
+    private var pendingPin: String = ""
     var currentHost: String = ""
         private set
 
@@ -64,18 +73,19 @@ object PhoneLinkClient {
 
     fun notifyExternalStatus(msg: String) = notifyStatus(msg)
 
-    fun connect(context: Context, host: String, port: Int, pin: String) {
+    fun connect(context: Context, host: String, port: Int, pin: String, remoteHost: String = "") {
         disconnect()
-        currentHost = host
+        currentHost = host.ifEmpty { remoteHost }
         running.set(true)
         val appContext = context.applicationContext
         FileTransferClient.startReceiver(appContext)
         MacDiscovery.start(appContext) { discoveredHost, _ ->
-            if (currentHost != discoveredHost) {
+            if (!connected.get() && currentHost != discoveredHost) {
                 currentHost = discoveredHost
             }
         }
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val effectiveRemoteHost = remoteHost.ifEmpty { prefs.getString("remote_host", "").orEmpty() }
         val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
@@ -84,31 +94,73 @@ object PhoneLinkClient {
         ioExecutor.execute {
             while (running.get()) {
                 var connectedAny = false
-                val targetHost = MacDiscovery.lastHost?.takeIf { it.isNotEmpty() } ?: host
+                val discoveredHost = MacDiscovery.lastHost?.takeIf { it.isNotEmpty() }
                 val targetPort = MacDiscovery.lastPort?.takeIf { it > 0 } ?: port
-                // 1. Try Wi-Fi TCP first (preferring live Bonjour-discovered IP)
-                if (targetHost.isNotEmpty()) {
+
+                // Ordered candidates: live Bonjour LAN IP -> saved Wi-Fi IP -> 5G / WireGuard Peer IP
+                val candidates = linkedSetOf<Pair<String, Boolean>>()
+                discoveredHost?.let { candidates.add(it to false) }
+                if (host.isNotEmpty()) candidates.add(host to false)
+                if (effectiveRemoteHost.isNotEmpty()) candidates.add(effectiveRemoteHost to true)
+
+                // 1. Try Wi-Fi LAN first, then seamless 5G / WireGuard peer IP fallback
+                for ((candidateHost, isRemote5g) in candidates) {
+                    if (!running.get() || connectedAny) break
+                    val modeLabel = if (isRemote5g) "5G/WireGuard" else "Wi-Fi"
+                    val connectTimeoutMs = if (isRemote5g) 3500 else 2500
                     try {
-                        notifyStatus("Connecting via Wi-Fi ($targetHost:$targetPort)...")
+                        notifyStatus("Connecting via $modeLabel ($candidateHost:$targetPort)...")
                         val sock = Socket()
-                        sock.connect(InetSocketAddress(targetHost, targetPort), 4000)
+                        sock.tcpNoDelay = true
+                        sock.keepAlive = true
+                        sock.connect(InetSocketAddress(candidateHost, targetPort), connectTimeoutMs)
                         sock.soTimeout = 30000
                         socket = sock
-                        writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8))
-                        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                        currentHost = candidateHost
+                        val rawOut = sock.getOutputStream()
+                        tcpOut = rawOut
+                        writer = BufferedWriter(OutputStreamWriter(rawOut, Charsets.UTF_8))
+                        val rawIn = BufferedInputStream(sock.getInputStream())
+                        controlChannel = null
+                        sessionKeys = null
+                        pendingPin = pin
 
                         val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-                        sendRaw(Protocol.pairRequest(deviceName, deviceId, pin, savedToken))
+                        val useV2 = SecureChannelV2.supportsNativeX25519()
+                        val kp = if (useV2) runCatching { SecureChannelV2.generateKeyPair() }.getOrNull() else null
+                        pendingKeyPair = kp
+                        val pubB64 = kp?.let { Base64.encodeToString(SecureChannelV2.rawPublicKeyBytes(it), Base64.NO_WRAP) }
+                        sendRaw(
+                            Protocol.pairRequest(
+                                deviceName,
+                                deviceId,
+                                pin,
+                                savedToken,
+                                protocolVersion = if (pubB64 != null) SecureChannelV2.PROTOCOL_VERSION else null,
+                                clientPubkey = pubB64
+                            )
+                        )
                         connectedAny = true
 
                         while (running.get()) {
-                            val line = reader.readLine() ?: break
+                            val activeCh = controlChannel
+                            val line = if (activeCh != null) {
+                                val frame = SecureChannelV2.readFrame(rawIn) ?: break
+                                val plain = activeCh.openFrame(frame)
+                                String(plain, Charsets.UTF_8).trimEnd('\n')
+                            } else {
+                                readLineBytes(rawIn) ?: break
+                            }
                             handleIncomingLine(appContext, line)
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Wi-Fi connection failed: ${e.message}")
+                        Log.w(TAG, "$modeLabel connection ($candidateHost) failed: ${e.message}")
                     } finally {
                         connected.set(false)
+                        controlChannel = null
+                        sessionKeys = null
+                        pendingKeyPair = null
+                        tcpOut = null
                         CallAudioStreamer.stop()
                         closeSocket()
                     }
@@ -193,10 +245,31 @@ object PhoneLinkClient {
         }
     }
 
+    private fun readLineBytes(input: java.io.InputStream): String? {
+        val baos = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (baos.size() > 0) baos.toString("UTF-8") else null
+            if (b == '\n'.code) return baos.toString("UTF-8")
+            if (b != '\r'.code) baos.write(b)
+            if (baos.size() > 1_048_576) return null
+        }
+    }
+
     private fun sendRaw(json: String) {
         try {
             if (BleGattTransport.isConnected()) {
                 BleGattTransport.sendLine(json)
+                return
+            }
+            val ch = controlChannel
+            val out = tcpOut
+            if (ch != null && out != null) {
+                val frame = ch.sealFrame((json + "\n").toByteArray(Charsets.UTF_8))
+                synchronized(out) {
+                    out.write(frame)
+                    out.flush()
+                }
                 return
             }
             writer?.apply {
@@ -224,12 +297,31 @@ object PhoneLinkClient {
                         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                             .edit().putString("session_token", token).apply()
                     }
+                    // Activate SecureChannel v2 if server negotiated protocol_version 2.
+                    val serverVer = payload.optInt("protocol_version", 0)
+                    val serverPubB64 = payload.optString("server_pubkey", "")
+                    val kdfContext = payload.optString("kdf_context", "pin")
+                    val kp = pendingKeyPair
+                    if (serverVer == SecureChannelV2.PROTOCOL_VERSION && serverPubB64.isNotEmpty() && kp != null) {
+                        runCatching {
+                            val serverPubBytes = Base64.decode(serverPubB64, Base64.NO_WRAP)
+                            val secret = SecureChannelV2.computeSharedSecret(kp, serverPubBytes)
+                            val kdfSecret = if (kdfContext == "token" && token.isNotEmpty()) token else pendingPin
+                            val keys = SecureChannelV2.deriveAllChannelKeys(secret, kdfSecret)
+                            sessionKeys = keys
+                            controlChannel = SecureChannelV2(keys.control, isServer = false)
+                        }.onFailure {
+                            Log.e(TAG, "SecureChannel v2 negotiation failed: ${it.message}")
+                        }
+                    }
+                    pendingKeyPair = null
                     val ackIp = payload.optString("mac_ip", "")
                     if (currentHost.isEmpty() && ackIp.isNotEmpty() && ackIp != "127.0.0.1") {
                         currentHost = ackIp
                     }
                     connected.set(true)
-                    notifyStatus("Connected to $macName")
+                    val encTag = if (controlChannel != null) " (AES-256-GCM)" else ""
+                    notifyStatus("Connected to $macName$encTag")
                     sendExecutor.execute {
                         val sms = SmsRepository.readRecentSms(context, 200)
                         if (sms.isNotEmpty()) sendRaw(Protocol.smsHistory(sms))

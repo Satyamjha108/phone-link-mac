@@ -178,14 +178,21 @@ object CallAudioStreamer {
                     PhoneLinkClient.notifyExternalStatus("Call audio active via Wi-Fi ($modeTag)")
                     val outStream: OutputStream = connectedSock.getOutputStream()
                     val inStream: InputStream = connectedSock.getInputStream()
+                    val audioCh = PhoneLinkClient.sessionKeys?.audio?.let { SecureChannelV2(it, isServer = false) }
 
                     val playerThread = Thread {
                         val buf = ByteArray(640)
                         try {
                             while (running.get()) {
-                                val read = inStream.read(buf)
-                                if (read <= 0) break
-                                audioTrack.write(buf, 0, read)
+                                if (audioCh != null) {
+                                    val frame = SecureChannelV2.readFrame(inStream) ?: break
+                                    val pcm = audioCh.openFrame(frame)
+                                    audioTrack.write(pcm, 0, pcm.size)
+                                } else {
+                                    val read = inStream.read(buf)
+                                    if (read <= 0) break
+                                    audioTrack.write(buf, 0, read)
+                                }
                             }
                         } catch (_: Exception) {
                         }
@@ -196,7 +203,11 @@ object CallAudioStreamer {
                     while (running.get()) {
                         val read = activeRecord.read(recBuf, 0, recBuf.size)
                         if (read > 0) {
-                            outStream.write(recBuf, 0, read)
+                            if (audioCh != null) {
+                                outStream.write(audioCh.sealFrame(recBuf.copyOf(read)))
+                            } else {
+                                outStream.write(recBuf, 0, read)
+                            }
                             outStream.flush()
                         }
                     }

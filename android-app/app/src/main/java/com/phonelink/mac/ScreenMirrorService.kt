@@ -58,6 +58,7 @@ class ScreenMirrorService : Service() {
     private var bgHandler: Handler? = null
     private var socket: Socket? = null
     private var outStream: DataOutputStream? = null
+    private var mirrorChannel: SecureChannelV2? = null
     private var audioSocket: Socket? = null
     private var audioRecord: AudioRecord? = null
     private var didMuteMusic = false
@@ -67,6 +68,9 @@ class ScreenMirrorService : Service() {
     @Volatile private var currentTargetW = 480
     @Volatile private var currentTargetH = 854
     @Volatile private var useBluetoothMirror = false
+    @Volatile private var lowLatency5gMode = false
+    @Volatile private var adaptiveIntervalMs = 45L
+    @Volatile private var adaptiveQuality = 65
     private var currentDensity = 320
 
     override fun onCreate() {
@@ -99,6 +103,10 @@ class ScreenMirrorService : Service() {
             return START_NOT_STICKY
         }
 
+        val prefs = getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
+        lowLatency5gMode = prefs.getBoolean("low_latency_mirror", false)
+        adaptiveIntervalMs = if (lowLatency5gMode) 28L else 45L
+        adaptiveQuality = if (lowLatency5gMode) 52 else 65
         startMirroring(resultCode, data, host, audioOnly)
         return START_NOT_STICKY
     }
@@ -136,7 +144,7 @@ class ScreenMirrorService : Service() {
             val image = runCatching { ir.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             try {
                 val now = System.currentTimeMillis()
-                val minInterval = if (useBluetoothMirror) 140L else 45L
+                val minInterval = if (useBluetoothMirror) 140L else adaptiveIntervalMs
                 if (!running.get() || now - lastFrameTimeMs < minInterval) return@setOnImageAvailableListener
                 lastFrameTimeMs = now
 
@@ -155,7 +163,7 @@ class ScreenMirrorService : Service() {
                 val cropped = if (rowPadding > 0) Bitmap.createBitmap(bmp, 0, 0, curW, curH) else bmp
 
                 val baos = ByteArrayOutputStream()
-                val quality = if (useBluetoothMirror) 42 else 65
+                val quality = if (useBluetoothMirror) 42 else adaptiveQuality
                 cropped.compress(Bitmap.CompressFormat.JPEG, quality, baos)
                 if (cropped !== bmp) cropped.recycle()
                 bmp.recycle()
@@ -165,10 +173,27 @@ class ScreenMirrorService : Service() {
                     val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                     PhoneLinkClient.sendJsonLine(Protocol.btScreenFrame(b64))
                 } else {
+                    val sendStart = System.currentTimeMillis()
                     outStream?.apply {
-                        writeInt(bytes.size)
-                        write(bytes)
+                        val ch = mirrorChannel
+                        if (ch != null) {
+                            write(ch.sealFrame(bytes))
+                        } else {
+                            writeInt(bytes.size)
+                            write(bytes)
+                        }
                         flush()
+                    }
+                    // Congestion-aware pacing for 5G / WireGuard gaming: back off before frames queue up.
+                    if (lowLatency5gMode) {
+                        val sendDurationMs = System.currentTimeMillis() - sendStart
+                        if (sendDurationMs > 22L) {
+                            adaptiveIntervalMs = (adaptiveIntervalMs + 12L).coerceAtMost(110L)
+                            adaptiveQuality = (adaptiveQuality - 4).coerceAtLeast(38)
+                        } else if (sendDurationMs < 10L) {
+                            adaptiveIntervalMs = (adaptiveIntervalMs - 4L).coerceAtLeast(28L)
+                            adaptiveQuality = (adaptiveQuality + 2).coerceAtMost(54)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -230,9 +255,15 @@ class ScreenMirrorService : Service() {
                     runCatching {
                         val sock = Socket()
                         sock.tcpNoDelay = true
-                        sock.connect(InetSocketAddress(host, MIRROR_PORT), 1800)
+                        if (lowLatency5gMode) {
+                            // Smaller send buffer prevents TCP bufferbloat lag spikes on 5G handoffs.
+                            sock.sendBufferSize = 32768
+                        }
+                        sock.connect(InetSocketAddress(host, MIRROR_PORT), 2200)
                         socket = sock
-                        outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), 65536))
+                        val bufBytes = if (lowLatency5gMode) 32768 else 65536
+                        outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), bufBytes))
+                        mirrorChannel = PhoneLinkClient.sessionKeys?.mirror?.let { SecureChannelV2(it, isServer = false) }
                         true
                     }.getOrDefault(false)
                 } else {
@@ -336,11 +367,16 @@ class ScreenMirrorService : Service() {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen + Media Audio -> Mac active")
 
                 val out = connectedSock.getOutputStream()
+                val audioCh = PhoneLinkClient.sessionKeys?.audio?.let { SecureChannelV2(it, isServer = false) }
                 val buf = ByteArray(640)
                 while (running.get()) {
                     val read = rec.read(buf, 0, buf.size)
                     if (read > 0) {
-                        out.write(buf, 0, read)
+                        if (audioCh != null) {
+                            out.write(audioCh.sealFrame(buf.copyOf(read)))
+                        } else {
+                            out.write(buf, 0, read)
+                        }
                         out.flush()
                     }
                 }

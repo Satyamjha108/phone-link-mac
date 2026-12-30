@@ -26,18 +26,18 @@
 
 ## Security, honestly
 
-> **Today (v2.0):** after 6-digit PIN pairing, traffic between your Mac and Android is plaintext TCP on your local network. The PIN gates who can pair; it does not encrypt what follows. Use it on networks you trust.
+> **Now on `main` (macOS + Android 13+/API 33+):** `SecureChannel v2` (`protocol_version: 2`) negotiates ephemeral **X25519 + HKDF-SHA256** per-port keys during `pair_request` / `pair_ack` and encrypts **all subsequent traffic across TCP `48721-48724` with AES-256-GCM** (strictly increasing directional nonces, replay rejection, fail-closed framing). Swift `CryptoKit` and JVM/Kotlin `javax.crypto` vectors verified byte-for-byte.
 >
-> **Roadmap (v2.1):** `SecureChannel v2` will encrypt the session with AES-256-GCM, keyed via X25519 + HKDF-SHA256. The primitives are prototyped, not shipped, and this section will say so until they are.
+> **Fallback / remaining:** Android 8-12 (API 26-32, no native `XDH`) and Bluetooth/BLE fallback transports stay plaintext v1. Windows wire activation, Keychain / `EncryptedSharedPreferences` token storage, and signed auto-update remain `PLANNED`.
 
-| Port | Role | v2.0 today | v2.1 plan |
+| Port | Role | macOS + Android 13+ (`main`) | Fallback / Planned |
 | :--- | :--- | :--- | :--- |
-| `TCP 48721` | Control, PIN pairing, notifications, SMS, contacts, clipboard, touch | Plaintext TCP | `PLANNED` SecureChannel v2 |
-| `TCP 48722` | Two-way 16 kHz mono PCM call audio bridge | Plaintext TCP | `PLANNED` SecureChannel v2 |
-| `TCP 48723` | Binary file and full-res gallery photo transfer | Plaintext TCP | `PLANNED` SecureChannel v2 |
-| `TCP 48724` | 22 FPS JPEG screen mirror stream (test rig, close range) | Plaintext TCP | `PLANNED` SecureChannel v2 |
+| `TCP 48721` | Control, notifications, SMS, contacts, clipboard, touch | **AES-256-GCM** (after `pair_ack`) | API 26-32 / BT v1 plaintext |
+| `TCP 48722` | Two-way 16 kHz mono PCM call &amp; media audio bridge | **AES-256-GCM** (per-socket) | API 26-32 / BT v1 plaintext |
+| `TCP 48723` | Binary file and full-res gallery photo transfer | **AES-256-GCM** (64 KiB chunks) | API 26-32 / BT v1 plaintext |
+| `TCP 48724` | 22 FPS JPEG screen mirror stream (test rig, close range) | **AES-256-GCM** (per-frame) | API 26-32 / BT v1 plaintext |
 
-**v2.1 Roadmap:** `PLANNED` X25519 key exchange · `PLANNED` HKDF-SHA256 · `PLANNED` AES-256-GCM session · `PLANNED` Signed auto-update.
+**Remaining roadmap:** `SHIPPED` X25519 + HKDF-SHA256 + AES-256-GCM on macOS/Android 13+ (`main`, pending next tagged release) · `PLANNED` Windows wire handshake · `PLANNED` Keychain / EncryptedSharedPreferences · `PLANNED` Signed auto-update.
 
 *(macOS DMG is ad-hoc signed. Developer ID notarization is an external dependency ($99/yr Apple Developer Program), tracked for future signed builds.)*
 

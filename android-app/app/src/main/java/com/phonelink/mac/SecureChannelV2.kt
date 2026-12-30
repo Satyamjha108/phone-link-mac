@@ -21,6 +21,13 @@ import javax.crypto.spec.SecretKeySpec
  * Nonce layout: `[4-byte direction tag][8-byte big-endian strictly increasing counter]`
  */
 class SecureChannelV2(keyBytes: ByteArray, isServer: Boolean) {
+    data class SessionKeys(
+        val control: ByteArray,
+        val audio: ByteArray,
+        val files: ByteArray,
+        val mirror: ByteArray
+    )
+
     enum class ChannelKind(val info: String) {
         CONTROL("phonelink-v2-control"),
         AUDIO("phonelink-v2-audio"),
@@ -83,6 +90,38 @@ class SecureChannelV2(keyBytes: ByteArray, isServer: Boolean) {
             System.arraycopy(info, 0, expandInput, 0, info.size)
             expandInput[info.size] = 0x01
             return hmacSha256(prk, expandInput)
+        }
+
+        /** Derives all four distinct 256-bit channel keys for a Phone Link v2 session. */
+        fun deriveAllChannelKeys(sharedSecret: ByteArray, pin: String): SessionKeys = SessionKeys(
+            control = deriveChannelKey(sharedSecret, pin, ChannelKind.CONTROL),
+            audio = deriveChannelKey(sharedSecret, pin, ChannelKind.AUDIO),
+            files = deriveChannelKey(sharedSecret, pin, ChannelKind.FILES),
+            mirror = deriveChannelKey(sharedSecret, pin, ChannelKind.MIRROR)
+        )
+
+        /** Reads one complete length-prefixed binary frame from a stream (returns null on EOF). */
+        fun readFrame(input: java.io.InputStream): ByteArray? {
+            val header = ByteArray(HEADER_LENGTH)
+            if (!readFully(input, header, 0, HEADER_LENGTH)) return null
+            val bodyLength = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN).int
+            val minBody = NONCE_LENGTH + TAG_LENGTH_BYTES
+            val maxBody = NONCE_LENGTH + MAX_FRAME_PAYLOAD_BYTES + TAG_LENGTH_BYTES
+            require(bodyLength in minBody..maxBody) { "Invalid frame body length: $bodyLength" }
+            val frame = ByteArray(HEADER_LENGTH + bodyLength)
+            System.arraycopy(header, 0, frame, 0, HEADER_LENGTH)
+            if (!readFully(input, frame, HEADER_LENGTH, bodyLength)) return null
+            return frame
+        }
+
+        private fun readFully(input: java.io.InputStream, buf: ByteArray, off: Int, len: Int): Boolean {
+            var pos = 0
+            while (pos < len) {
+                val n = input.read(buf, off + pos, len - pos)
+                if (n < 0) return false
+                pos += n
+            }
+            return true
         }
 
         private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {

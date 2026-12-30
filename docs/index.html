@@ -81,7 +81,7 @@
             "name": "Is my data encrypted in transit?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. After PIN pairing, traffic is plaintext TCP on your local network. Encryption (SecureChannel v2) is on the v2.1 roadmap. Avoid untrusted networks."
+              "text": "Yes on macOS + Android 13+ (API 33+) on main: SecureChannel v2 negotiates ephemeral X25519 + HKDF-SHA256 keys and encrypts TCP 48721-48724 with AES-256-GCM after pair_ack. Older Android 8-12 and Bluetooth fallback remain plaintext v1 (use trusted networks)."
             }
           },
           {
@@ -187,7 +187,7 @@
               Mirror notifications, cast and control your Android screen (<strong>22 FPS</strong> over Wi-Fi on our test rig at close range to the router),
               answer calls with your Mac mic and speakers, sync SMS and photos, and browse phone files
               over local Wi-Fi with <strong>zero cloud relays</strong> and <strong>zero ADB required</strong>.
-              <em>Security note (v2.0):</em> after 6-digit PIN pairing, local traffic is plaintext TCP; encrypted SecureChannel v2 is on the v2.1 roadmap.
+              <em>Security note:</em> on <code>main</code> (macOS + Android 13+), <code>SecureChannel v2</code> encrypts TCP 48721-48724 with AES-256-GCM (X25519 + HKDF-SHA256); Android 8-12 &amp; BT fallback stay v1 plaintext.
             </p>
 
             <div class="hero-cta-row hero-stagger">
@@ -979,10 +979,10 @@
             <div class="sec-copy">
               <h3>Security, honestly</h3>
               <p>
-                <strong>Today (v2.0):</strong> after 6-digit PIN pairing, traffic between your Mac and Android is plaintext TCP on your local network. The PIN gates who can pair; it does not encrypt what follows. Secondary ports (<code>48722-48724</code>) enforce <code>PeerGuard</code> paired-peer IP matching. Use it only on networks you trust.
+                <strong>Now on <code>main</code> (macOS + Android 13+ / API 33+):</strong> <code>SecureChannel v2</code> negotiates ephemeral X25519 + HKDF-SHA256 per-port keys during pairing and encrypts all subsequent traffic on TCP <code>48721-48724</code> with AES-256-GCM, directional nonces, and replay rejection. Swift <code>CryptoKit</code> and JVM/Kotlin <code>javax.crypto</code> match byte-for-byte.
               </p>
               <p>
-                <strong>Roadmap (v2.1):</strong> <code>SecureChannel v2</code> will encrypt the session with AES-256-GCM, keyed via X25519 and HKDF-SHA256. The primitives are prototyped across Swift, Kotlin, and Rust, not shipped on the wire yet, and this notice will say so until they are.
+                <strong>Still v1 / planned:</strong> Android 8-12 (no native <code>XDH</code>), Bluetooth/BLE fallbacks, Windows client wire activation, Keychain / <code>EncryptedSharedPreferences</code> token storage, and signed auto-update.
               </p>
               <button
                 type="button"
@@ -1124,20 +1124,20 @@
           </div>
           <div class="table-wrap">
             <table class="spec-table">
-              <thead><tr><th>Port</th><th>Role</th><th>v2.0 today</th><th>v2.1 plan</th></tr></thead>
+              <thead><tr><th>Port</th><th>Role</th><th>macOS + Android 13+ (<code>main</code>)</th><th>Fallback / Remaining</th></tr></thead>
               <tbody>
-                <tr><td class="mono">TCP 48721</td><td>Control, PIN pairing, notifications, SMS, contacts, clipboard, touch</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
-                <tr><td class="mono">TCP 48722</td><td>Two-way 16 kHz mono PCM call audio bridge</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
-                <tr><td class="mono">TCP 48723</td><td>Binary file and full-res gallery photo transfer</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
-                <tr><td class="mono">TCP 48724</td><td>22 FPS JPEG screen mirror stream (test rig, close range)</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
+                <tr><td class="mono">TCP 48721</td><td>Control, PIN pairing, notifications, SMS, contacts, clipboard, touch</td><td><span class="chip-shipped">AES-256-GCM</span></td><td><span class="chip-planned">API 26-32 / BT v1</span></td></tr>
+                <tr><td class="mono">TCP 48722</td><td>Two-way 16 kHz mono PCM call audio bridge</td><td><span class="chip-shipped">AES-256-GCM</span></td><td><span class="chip-planned">API 26-32 / BT v1</span></td></tr>
+                <tr><td class="mono">TCP 48723</td><td>Binary file and full-res gallery photo transfer</td><td><span class="chip-shipped">AES-256-GCM</span></td><td><span class="chip-planned">API 26-32 / BT v1</span></td></tr>
+                <tr><td class="mono">TCP 48724</td><td>22 FPS JPEG screen mirror stream (test rig, close range)</td><td><span class="chip-shipped">AES-256-GCM</span></td><td><span class="chip-planned">API 26-32 / BT v1</span></td></tr>
               </tbody>
             </table>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;font-family:var(--font-mono);font-size:0.74rem">
-            <span class="chip-planned">PLANNED · X25519 key exchange</span>
-            <span class="chip-planned">PLANNED · HKDF-SHA256</span>
-            <span class="chip-planned">PLANNED · AES-256-GCM session</span>
-            <span class="chip-planned">PLANNED · Signed auto-update</span>
+            <span class="chip-shipped">WIRED · X25519 + HKDF-SHA256</span>
+            <span class="chip-shipped">WIRED · AES-256-GCM</span>
+            <span class="chip-planned">PLANNED · Keychain / EncPrefs</span>
+            <span class="chip-planned">PLANNED · Windows wire handshake</span>
           </div>
         </div>
       </section>
@@ -1154,7 +1154,7 @@
           <div class="faq" style="--product-ink:#2e6fa3">
             <details>
               <summary>Is my data encrypted in transit?</summary>
-              <p class="faq-a">No. After PIN pairing, traffic is plaintext TCP on your local network. Encryption (SecureChannel v2) is on the v2.1 roadmap. Avoid untrusted networks.</p>
+              <p class="faq-a">Yes on macOS + Android 13+ (API 33+) on main: SecureChannel v2 negotiates ephemeral X25519 + HKDF-SHA256 keys and encrypts TCP 48721-48724 with AES-256-GCM after pair_ack. Older Android 8-12 and Bluetooth fallback remain plaintext v1 (use trusted networks).</p>
             </details>
             <details>
               <summary>Does it use the cloud?</summary>

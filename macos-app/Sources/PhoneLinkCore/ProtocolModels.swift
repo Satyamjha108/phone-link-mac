@@ -46,15 +46,31 @@ public struct PairRequestPayload: Codable, Sendable, Equatable {
     public let deviceId: String
     public let pin: String
     public let token: String?
+    public let protocolVersion: Int?
+    public let clientPubkey: String?
 
     enum CodingKeys: String, CodingKey {
         case deviceName = "device_name"
         case deviceId = "device_id"
         case pin, token
+        case protocolVersion = "protocol_version"
+        case clientPubkey = "client_pubkey"
     }
 
-    public init(deviceName: String, deviceId: String, pin: String, token: String? = nil) {
-        self.deviceName = deviceName; self.deviceId = deviceId; self.pin = pin; self.token = token
+    public init(
+        deviceName: String,
+        deviceId: String,
+        pin: String,
+        token: String? = nil,
+        protocolVersion: Int? = nil,
+        clientPubkey: String? = nil
+    ) {
+        self.deviceName = deviceName
+        self.deviceId = deviceId
+        self.pin = pin
+        self.token = token
+        self.protocolVersion = protocolVersion
+        self.clientPubkey = clientPubkey
     }
 }
 
@@ -63,13 +79,33 @@ public struct PairAckPayload: Codable, Sendable, Equatable {
     public let sessionToken: String?
     public let macName: String
     public let macIp: String?
+    public let protocolVersion: Int?
+    public let serverPubkey: String?
+    public let kdfContext: String?
 
     enum CodingKeys: String, CodingKey {
         case accepted, sessionToken = "session_token", macName = "mac_name", macIp = "mac_ip"
+        case protocolVersion = "protocol_version"
+        case serverPubkey = "server_pubkey"
+        case kdfContext = "kdf_context"
     }
 
-    public init(accepted: Bool, sessionToken: String?, macName: String, macIp: String? = nil) {
-        self.accepted = accepted; self.sessionToken = sessionToken; self.macName = macName; self.macIp = macIp
+    public init(
+        accepted: Bool,
+        sessionToken: String?,
+        macName: String,
+        macIp: String? = nil,
+        protocolVersion: Int? = nil,
+        serverPubkey: String? = nil,
+        kdfContext: String? = nil
+    ) {
+        self.accepted = accepted
+        self.sessionToken = sessionToken
+        self.macName = macName
+        self.macIp = macIp
+        self.protocolVersion = protocolVersion
+        self.serverPubkey = serverPubkey
+        self.kdfContext = kdfContext
     }
 }
 

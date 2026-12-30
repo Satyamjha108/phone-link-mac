@@ -65,8 +65,22 @@ object FileTransferClient {
                         Socket().use { sock ->
                             sock.connect(InetSocketAddress(host, FILE_PORT), 1500)
                             val out = sock.getOutputStream()
-                            out.write(header.toByteArray(Charsets.UTF_8))
-                            file.inputStream().use { it.copyTo(out) }
+                            val fileKey = PhoneLinkClient.sessionKeys?.files
+                            if (fileKey != null) {
+                                val ch = SecureChannelV2(fileKey, isServer = false)
+                                out.write(ch.sealFrame(header.toByteArray(Charsets.UTF_8)))
+                                file.inputStream().use { inp ->
+                                    val buf = ByteArray(65536)
+                                    while (true) {
+                                        val n = inp.read(buf)
+                                        if (n <= 0) break
+                                        out.write(ch.sealFrame(buf.copyOf(n)))
+                                    }
+                                }
+                            } else {
+                                out.write(header.toByteArray(Charsets.UTF_8))
+                                file.inputStream().use { it.copyTo(out) }
+                            }
                             out.flush()
                         }
                         true
@@ -117,8 +131,20 @@ object FileTransferClient {
                         Socket().use { sock ->
                             sock.connect(InetSocketAddress(host, FILE_PORT), 1500)
                             val out = sock.getOutputStream()
-                            out.write(header.toByteArray(Charsets.UTF_8))
-                            out.write(bytes)
+                            val fileKey = PhoneLinkClient.sessionKeys?.files
+                            if (fileKey != null) {
+                                val ch = SecureChannelV2(fileKey, isServer = false)
+                                out.write(ch.sealFrame(header.toByteArray(Charsets.UTF_8)))
+                                var offset = 0
+                                while (offset < bytes.size) {
+                                    val end = minOf(offset + 65536, bytes.size)
+                                    out.write(ch.sealFrame(bytes.copyOfRange(offset, end)))
+                                    offset = end
+                                }
+                            } else {
+                                out.write(header.toByteArray(Charsets.UTF_8))
+                                out.write(bytes)
+                            }
                             out.flush()
                         }
                         true
@@ -183,25 +209,32 @@ object FileTransferClient {
         try {
             sock.use { s ->
                 val input = BufferedInputStream(s.getInputStream())
-                val headerBytes = ArrayList<Byte>()
-                while (true) {
-                    val b = input.read()
-                    if (b == -1 || b == '\n'.code) break
-                    headerBytes.add(b.toByte())
+                val fileKey = PhoneLinkClient.sessionKeys?.files
+                val ch = fileKey?.let { SecureChannelV2(it, isServer = false) }
+                val headerJson = if (ch != null) {
+                    val hdrFrame = SecureChannelV2.readFrame(input) ?: return
+                    JSONObject(String(ch.openFrame(hdrFrame), Charsets.UTF_8))
+                } else {
+                    val headerBytes = ArrayList<Byte>()
+                    while (true) {
+                        val b = input.read()
+                        if (b == -1 || b == '\n'.code) break
+                        headerBytes.add(b.toByte())
+                    }
+                    JSONObject(String(headerBytes.toByteArray(), Charsets.UTF_8))
                 }
-                val headerJson = JSONObject(String(headerBytes.toByteArray(), Charsets.UTF_8))
                 val fileName = File(headerJson.optString("file_name", "received_file")).name
                 val fileSize = headerJson.optLong("file_size", 0L)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeNameOrDefault(fileName))
                         put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PhoneLink")
                     }
                     val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     if (uri != null) {
                         context.contentResolver.openOutputStream(uri)?.use { out ->
-                            copyBytes(input, out, fileSize)
+                            if (ch != null) copyEncryptedBytes(input, out, ch, fileSize) else copyBytes(input, out, fileSize)
                         }
                     }
                 } else {
@@ -209,7 +242,7 @@ object FileTransferClient {
                     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PhoneLink")
                     dir.mkdirs()
                     FileOutputStream(File(dir, fileName)).use { out ->
-                        copyBytes(input, out, fileSize)
+                        if (ch != null) copyEncryptedBytes(input, out, ch, fileSize) else copyBytes(input, out, fileSize)
                     }
                 }
                 PhoneLinkClient.onStatusChanged?.invoke("Received file: $fileName")
@@ -217,6 +250,24 @@ object FileTransferClient {
         } catch (e: Exception) {
             Log.e(TAG, "Receive file failed: ${e.message}")
         }
+    }
+
+    private fun safeNameOrDefault(name: String): String = name.ifBlank { "received_file" }
+
+    private fun copyEncryptedBytes(
+        input: BufferedInputStream,
+        out: java.io.OutputStream,
+        ch: SecureChannelV2,
+        expected: Long
+    ) {
+        var total = 0L
+        while (expected <= 0 || total < expected) {
+            val frame = SecureChannelV2.readFrame(input) ?: break
+            val plain = ch.openFrame(frame)
+            out.write(plain)
+            total += plain.size
+        }
+        out.flush()
     }
 
     private fun copyBytes(input: BufferedInputStream, out: java.io.OutputStream, expected: Long) {

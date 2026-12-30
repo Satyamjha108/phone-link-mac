@@ -10,6 +10,13 @@ public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
     func serverDidRejectPairing(deviceName: String)
     func serverDidDisconnect()
     func serverDidReceiveMessage(_ message: IncomingWireMessage)
+    func serverDidEstablishSecureSession(_ keys: SecureSessionKeys)
+    func serverDidClearSecureSession()
+}
+
+public extension PhoneLinkServerDelegate {
+    func serverDidEstablishSecureSession(_ keys: SecureSessionKeys) {}
+    func serverDidClearSecureSession() {}
 }
 
 public final class PhoneLinkServer: @unchecked Sendable {
@@ -20,6 +27,8 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private var activeConnection: NWConnection?
     private var receiveBuffer = Data()
     private var isAuthenticated = false
+    private var controlChannel: SecureChannel?
+    public private(set) var isSecureSessionActive = false
     private let bluetoothServer = BluetoothServer()
     private let bleServer = BleGattServer()
     private var isBluetoothActive = false
@@ -57,7 +66,13 @@ public final class PhoneLinkServer: @unchecked Sendable {
             self.stopInternal()
             do {
                 let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
-                let params = NWParameters.tcp
+                let tcpOptions = NWProtocolTCP.Options()
+                tcpOptions.noDelay = true
+                tcpOptions.enableKeepalive = true
+                tcpOptions.keepaliveIdle = 15
+                tcpOptions.keepaliveInterval = 5
+                tcpOptions.keepaliveCount = 3
+                let params = NWParameters(tls: nil, tcp: tcpOptions)
                 params.allowLocalEndpointReuse = true
 
                 let listener = try NWListener(using: params, on: nwPort)
@@ -234,14 +249,22 @@ public final class PhoneLinkServer: @unchecked Sendable {
     }
 
     private func sendRaw<T: Codable & Sendable>(_ envelope: WireEnvelope<T>, on connection: NWConnection) {
-        guard let data = try? WireCodec.encodeLine(envelope) else { return }
-        connection.send(content: data, completion: .contentProcessed { _ in })
+        guard let lineData = try? WireCodec.encodeLine(envelope) else { return }
+        if let ch = controlChannel {
+            guard let frame = try? ch.sealFrame(lineData) else { return }
+            connection.send(content: frame, completion: .contentProcessed { _ in })
+        } else {
+            connection.send(content: lineData, completion: .contentProcessed { _ in })
+        }
     }
 
     private func handleNewConnection(_ connection: NWConnection) {
         activeConnection?.cancel()
         activeConnection = connection
         isAuthenticated = false
+        controlChannel = nil
+        isSecureSessionActive = false
+        delegate?.serverDidClearSecureSession()
         receiveBuffer.removeAll()
 
         connection.stateUpdateHandler = { [weak self] state in
@@ -252,6 +275,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
             case .failed, .cancelled:
                 if self.activeConnection === connection {
                     self.activeConnection = nil
+                    self.controlChannel = nil
+                    self.isSecureSessionActive = false
+                    self.delegate?.serverDidClearSecureSession()
                     if !self.isBluetoothActive && !self.isBleActive {
                         self.isAuthenticated = false
                         self.delegate?.serverDidDisconnect()
@@ -286,6 +312,21 @@ public final class PhoneLinkServer: @unchecked Sendable {
     }
 
     private func processBuffer(on connection: NWConnection) {
+        if let ch = controlChannel {
+            while true {
+                do {
+                    guard let frame = try SecureChannel.extractNextFrame(from: &receiveBuffer) else { break }
+                    let plain = try ch.openFrame(frame)
+                    guard let message = try? WireCodec.decode(lineData: plain) else { continue }
+                    handleDecodedMessage(message, on: connection)
+                } catch {
+                    connection.cancel()
+                    return
+                }
+            }
+            return
+        }
+
         while let newlineRange = receiveBuffer.firstRange(of: Data([0x0A])) {
             let lineData = receiveBuffer.subdata(in: 0..<newlineRange.lowerBound)
             receiveBuffer.removeSubrange(0..<newlineRange.upperBound)
@@ -294,6 +335,13 @@ public final class PhoneLinkServer: @unchecked Sendable {
             guard let message = try? WireCodec.decode(lineData: lineData) else { continue }
 
             handleDecodedMessage(message, on: connection)
+            if controlChannel != nil {
+                // Remaining bytes (if any) belong to the encrypted v2 stream.
+                if !receiveBuffer.isEmpty {
+                    processBuffer(on: connection)
+                }
+                return
+            }
         }
     }
 
@@ -314,15 +362,50 @@ public final class PhoneLinkServer: @unchecked Sendable {
                 UserDefaults.standard.set(Array(trustedTokens), forKey: defaultsKey)
                 isAuthenticated = true
 
+                // Negotiate SecureChannel v2 (X25519 + HKDF-SHA256 + AES-256-GCM) when client supports it.
+                var negotiatedServerPubB64: String?
+                var negotiatedVersion: Int?
+                var negotiatedKdfContext: String?
+                var pendingChannel: SecureChannel?
+                if req.protocolVersion == SecureChannel.protocolVersion,
+                   let pubB64 = req.clientPubkey,
+                   let clientPubData = Data(base64Encoded: pubB64),
+                   clientPubData.count == 32 {
+                    let serverKey = SecureChannel.generateKeyPair()
+                    if let sharedSecret = try? SecureChannel.computeSharedSecret(
+                        privateKey: serverKey,
+                        peerPublicKeyData: clientPubData
+                    ) {
+                        let kdfContext = tokenValid ? "token" : "pin"
+                        let kdfSecret = tokenValid ? issuedToken : req.pin
+                        let keys = SecureChannel.deriveAllChannelKeys(sharedSecret: sharedSecret, pin: kdfSecret)
+                        if let ch = try? SecureChannel(keyData: keys.control, isServer: true) {
+                            negotiatedServerPubB64 = serverKey.publicKey.rawRepresentation.base64EncodedString()
+                            negotiatedVersion = SecureChannel.protocolVersion
+                            negotiatedKdfContext = kdfContext
+                            pendingChannel = ch
+                            delegate?.serverDidEstablishSecureSession(keys)
+                        }
+                    }
+                }
+
                 let ack = WireEnvelope(
                     type: .pairAck,
                     payload: PairAckPayload(
                         accepted: true,
                         sessionToken: issuedToken,
-                        macName: Host.current().localizedName ?? "Mac"
+                        macName: Host.current().localizedName ?? "Mac",
+                        protocolVersion: negotiatedVersion,
+                        serverPubkey: negotiatedServerPubB64,
+                        kdfContext: negotiatedKdfContext
                     )
                 )
+                // Send pair_ack in plaintext, then flip TCP 48721 to AES-256-GCM framing immediately.
                 sendRaw(ack, on: connection)
+                if let pendingChannel {
+                    controlChannel = pendingChannel
+                    isSecureSessionActive = true
+                }
                 var peerIP: String?
                 if case .hostPort(let host, _) = connection.endpoint {
                     peerIP = "\(host)".components(separatedBy: "%").first

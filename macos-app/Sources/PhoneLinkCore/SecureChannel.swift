@@ -9,6 +9,21 @@ public enum SecureChannelKind: String, CaseIterable, Sendable {
     case mirror = "phonelink-v2-mirror"
 }
 
+/// Derived 256-bit per-port AES keys for a negotiated Phone Link v2 session.
+public struct SecureSessionKeys: Sendable, Equatable {
+    public let control: Data
+    public let audio: Data
+    public let files: Data
+    public let mirror: Data
+
+    public init(control: Data, audio: Data, files: Data, mirror: Data) {
+        self.control = control
+        self.audio = audio
+        self.files = files
+        self.mirror = mirror
+    }
+}
+
 public enum SecureChannelError: Error, Equatable, Sendable {
     case invalidKeyLength
     case invalidFrameLength
@@ -160,6 +175,36 @@ public final class SecureChannel: @unchecked Sendable {
         highestReceivedCounter = counter
         lock.unlock()
         return plaintext
+    }
+
+    /// Derives all four distinct 256-bit channel keys for a Phone Link v2 session.
+    public static func deriveAllChannelKeys(sharedSecret: Data, pin: String) -> SecureSessionKeys {
+        SecureSessionKeys(
+            control: deriveChannelKey(sharedSecret: sharedSecret, pin: pin, channel: .control),
+            audio: deriveChannelKey(sharedSecret: sharedSecret, pin: pin, channel: .audio),
+            files: deriveChannelKey(sharedSecret: sharedSecret, pin: pin, channel: .files),
+            mirror: deriveChannelKey(sharedSecret: sharedSecret, pin: pin, channel: .mirror)
+        )
+    }
+
+    /// Extracts one complete length-prefixed frame from a TCP stream buffer without consuming partial data.
+    /// Throws `invalidFrameLength` if the declared body length is below the minimum or exceeds the safety cap.
+    public static func extractNextFrame(from buffer: inout Data) throws -> Data? {
+        guard buffer.count >= headerLength else { return nil }
+        let bodyLength = buffer.prefix(headerLength).withUnsafeBytes { raw -> Int in
+            Int(raw.loadUnaligned(as: UInt32.self).bigEndian)
+        }
+        let minBody = nonceLength + tagLength
+        let maxBody = nonceLength + maxFramePayloadBytes + tagLength
+        guard bodyLength >= minBody, bodyLength <= maxBody else {
+            buffer.removeAll()
+            throw SecureChannelError.invalidFrameLength
+        }
+        let totalLength = headerLength + bodyLength
+        guard buffer.count >= totalLength else { return nil }
+        let frame = buffer.subdata(in: 0..<totalLength)
+        buffer.removeSubrange(0..<totalLength)
+        return frame
     }
 
     private static func makeNonce(direction: UInt32, counter: UInt64) -> Data {

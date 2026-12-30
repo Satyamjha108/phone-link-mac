@@ -89,4 +89,52 @@ final class SecureChannelTests: XCTestCase {
         let frame = try server.sealFrame(Data("hello-v2".utf8))
         XCTAssertEqual(try client.openFrame(frame), Data("hello-v2".utf8))
     }
+
+    func testDeriveAllChannelKeysAndStreamFraming() throws {
+        let secret = Data(repeating: 0x77, count: 32)
+        let keys = SecureChannel.deriveAllChannelKeys(sharedSecret: secret, pin: "112233")
+        XCTAssertEqual(Set([keys.control, keys.audio, keys.files, keys.mirror]).count, 4)
+
+        let client = try SecureChannel(keyData: keys.control, isServer: false)
+        let server = try SecureChannel(keyData: keys.control, isServer: true)
+
+        let f1 = try client.sealFrame(Data("first-msg".utf8))
+        let f2 = try client.sealFrame(Data("second-msg".utf8))
+
+        // Feed partial bytes first, then remainder + second frame concatenated.
+        var stream = f1.prefix(10)
+        XCTAssertNil(try SecureChannel.extractNextFrame(from: &stream))
+        stream.append(f1.dropFirst(10))
+        stream.append(f2)
+
+        let got1 = try SecureChannel.extractNextFrame(from: &stream)
+        let got2 = try SecureChannel.extractNextFrame(from: &stream)
+        XCTAssertNil(try SecureChannel.extractNextFrame(from: &stream))
+        XCTAssertEqual(try server.openFrame(XCTUnwrap(got1)), Data("first-msg".utf8))
+        XCTAssertEqual(try server.openFrame(XCTUnwrap(got2)), Data("second-msg".utf8))
+
+        // Reject bogus undersized length header.
+        var bad = Data([0x00, 0x00, 0x00, 0x04, 0x01, 0x02, 0x03, 0x04])
+        XCTAssertThrowsError(try SecureChannel.extractNextFrame(from: &bad)) { error in
+            XCTAssertEqual(error as? SecureChannelError, .invalidFrameLength)
+        }
+    }
+
+    func testPairRequestAndAckV2JsonRoundTrip() throws {
+        let req = PairRequestPayload(
+            deviceName: "TestPhone",
+            deviceId: "dev-1",
+            pin: "123456",
+            token: nil,
+            protocolVersion: 2,
+            clientPubkey: Data(repeating: 0x55, count: 32).base64EncodedString()
+        )
+        let line = try WireCodec.encodeLine(WireEnvelope(type: .pairRequest, payload: req))
+        let decoded = try WireCodec.decode(lineData: line)
+        guard case .pairRequest(_, let parsed) = decoded else {
+            return XCTFail("Expected pairRequest")
+        }
+        XCTAssertEqual(parsed.protocolVersion, 2)
+        XCTAssertEqual(Data(base64Encoded: parsed.clientPubkey ?? "")?.count, 32)
+    }
 }

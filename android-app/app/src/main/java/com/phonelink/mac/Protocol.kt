@@ -32,12 +32,21 @@ object Protocol {
         }.toString()
     }
 
-    fun pairRequest(deviceName: String, deviceId: String, pin: String, token: String?): String {
+    fun pairRequest(
+        deviceName: String,
+        deviceId: String,
+        pin: String,
+        token: String?,
+        protocolVersion: Int? = null,
+        clientPubkey: String? = null
+    ): String {
         val payload = JSONObject().apply {
             put("device_name", deviceName)
             put("device_id", deviceId)
             put("pin", pin)
             if (!token.isNullOrEmpty()) put("token", token)
+            if (protocolVersion != null) put("protocol_version", protocolVersion)
+            if (!clientPubkey.isNullOrEmpty()) put("client_pubkey", clientPubkey)
         }
         return envelope("pair_request", payload)
     }
