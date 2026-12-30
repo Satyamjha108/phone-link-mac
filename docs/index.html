@@ -9,10 +9,10 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
     />
     <script src="./js/theme-init.js"></script>
-    <title>Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android</title>
+    <title>Phone Link for Mac: Android Mirroring, SMS &amp; Files, No Cloud</title>
     <meta
       name="description"
-      content="Connect your Android phone to your Mac over local Wi-Fi with zero cloud servers. Mirror notifications, cast &amp; control your Android screen at 22 FPS, answer/place calls with Mac mic &amp; speakers, sync SMS, photos, and explore phone files."
+      content="Native Android-to-macOS continuity: 22 FPS screen mirroring, SMS and file transfer over local Wi-Fi. Swift + Kotlin, zero cloud, MIT."
     />
     <meta
       name="keywords"
@@ -26,20 +26,20 @@
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Phone Link for Mac" />
-    <meta property="og:title" content="Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+    <meta property="og:title" content="Phone Link for Mac: Android Mirroring, SMS &amp; Files, No Cloud" />
     <meta
       property="og:description"
-      content="100% local Wi-Fi Android-to-macOS continuity suite: notifications, 22 FPS screen mirroring + touch control, two-way call audio, SMS inbox, gallery photos, and file explorer."
+      content="Native Android-to-macOS continuity: 22 FPS screen mirroring, SMS and file transfer over local Wi-Fi. Swift + Kotlin, zero cloud, MIT."
     />
     <meta property="og:url" content="https://satyamkumar.me/phone-link-mac/" />
     <meta property="og:image" content="https://satyamkumar.me/phone-link-mac/assets/hero-phonelink-mac.jpg" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Phone Link for Mac | Native Microsoft Phone Link Alternative for macOS &amp; Android" />
+    <meta name="twitter:title" content="Phone Link for Mac: Android Mirroring, SMS &amp; Files, No Cloud" />
     <meta
       name="twitter:description"
-      content="Connect Android to Mac over local Wi-Fi. Screen mirroring, calls, SMS inbox, notifications, and file explorer in SwiftUI &amp; Kotlin."
+      content="Native Android-to-macOS continuity: 22 FPS screen mirroring, SMS and file transfer over local Wi-Fi. Swift + Kotlin, zero cloud, MIT."
     />
     <meta name="twitter:image" content="https://satyamkumar.me/phone-link-mac/assets/hero-phonelink-mac.jpg" />
 
@@ -69,6 +69,46 @@
         "url": "https://satyamkumar.me/phone-link-mac/",
         "image": "https://satyamkumar.me/phone-link-mac/assets/hero-phonelink-mac.jpg",
         "screenshot": "https://satyamkumar.me/phone-link-mac/assets/screenshot-macos.jpg"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is my data encrypted in transit?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. After PIN pairing, traffic is plaintext TCP on your local network. Encryption (SecureChannel v2) is on the v2.1 roadmap. Avoid untrusted networks."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it use the cloud?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Zero cloud. Mirroring, SMS and files travel over your local Wi-Fi between the two devices."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What performance can I expect?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "22 FPS mirroring over Wi-Fi on our test rig (Apple Silicon Mac + Android phone) at close range to the router; conditions vary with distance and router."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does it cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "MIT open source, free, no subscriptions."
+            }
+          }
+        ]
       }
     </script>
 
@@ -144,9 +184,10 @@
             </h1>
 
             <p class="hero-summary hero-stagger">
-              Mirror notifications, cast and control your Android screen at <strong>22 FPS</strong>,
+              Mirror notifications, cast and control your Android screen (<strong>22 FPS</strong> over Wi-Fi on our test rig at close range to the router),
               answer calls with your Mac mic and speakers, sync SMS and photos, and browse phone files
               over local Wi-Fi with <strong>zero cloud relays</strong> and <strong>zero ADB required</strong>.
+              <em>Security note (v2.0):</em> after 6-digit PIN pairing, local traffic is plaintext TCP; encrypted SecureChannel v2 is on the v2.1 roadmap.
             </p>
 
             <div class="hero-cta-row hero-stagger">
@@ -191,7 +232,7 @@
             </div>
             <div class="ledger-row">
               <span class="ledger-label">Security</span>
-              <span class="ledger-value">PeerGuard + SecureChannel v2</span>
+              <span class="ledger-value">PIN + PeerGuard (v2.1 TLS/GCM roadmap)</span>
             </div>
           </aside>
         </div>
@@ -462,7 +503,7 @@
                   </p>
                 </div>
                 <p class="door-proto-note">
-                  SecureChannel v2 (X25519 + AES-256-GCM + HKDF) ready for rollout.
+                  Today (v2.0): plaintext TCP on trusted LAN. Roadmap (v2.1): SecureChannel v2 (X25519 + AES-256-GCM + HKDF).
                 </p>
               </div>
               <button type="button" class="door-leaf" aria-expanded="false" aria-label="Open PeerGuard &amp; LAN door">
@@ -733,7 +774,7 @@
                   <th>Purpose</th>
                   <th>Framing &amp; Auth Gate</th>
                   <th>Current Transport</th>
-                  <th>SecureChannel v2</th>
+                  <th>Roadmap (v2.1)</th>
                 </tr>
               </thead>
               <tbody>
@@ -742,28 +783,28 @@
                   <td>Control, pairing, notifications, SMS, contacts, clipboard, touch commands</td>
                   <td>Newline-delimited JSON; 6-digit PIN + UUID <code>session_token</code></td>
                   <td><span class="status-pill is-caution">Plaintext TCP</span></td>
-                  <td><span class="status-pill is-ready">X25519 + HKDF Ready</span></td>
+                  <td><span class="status-pill is-ready">X25519 + HKDF (roadmap)</span></td>
                 </tr>
                 <tr>
                   <td class="mono">TCP 48722</td>
                   <td>Two-way call audio &amp; media audio bridge</td>
                   <td>16 kHz, 16-bit mono PCM; <code>PeerGuard</code> paired-IP gate</td>
                   <td><span class="status-pill is-caution">Plaintext TCP</span></td>
-                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM (roadmap)</span></td>
                 </tr>
                 <tr>
                   <td class="mono">TCP 48723</td>
                   <td>Phone file explorer &amp; full-resolution photo transfer</td>
                   <td>JSON header + raw binary bytes; <code>PeerGuard</code> IP gate</td>
                   <td><span class="status-pill is-caution">Plaintext TCP</span></td>
-                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM (roadmap)</span></td>
                 </tr>
                 <tr>
                   <td class="mono">TCP 48724</td>
                   <td>Android screen mirroring (~22 FPS)</td>
                   <td>4-byte BE length + JPEG frame; <code>PeerGuard</code> IP gate</td>
                   <td><span class="status-pill is-caution">Plaintext TCP</span></td>
-                  <td><span class="status-pill is-ready">AES-256-GCM Spec</span></td>
+                  <td><span class="status-pill is-ready">AES-256-GCM (roadmap)</span></td>
                 </tr>
                 <tr>
                   <td class="mono">BT / HFP</td>
@@ -936,9 +977,12 @@
 
           <div class="sec-split">
             <div class="sec-copy">
-              <h3>Current guarantees &amp; v2 hardening roadmap</h3>
+              <h3>Security, honestly</h3>
               <p>
-                Pairing uses a 6-digit PIN and persistent UUID session token. Secondary ports (<code>48722-48724</code>) enforce <code>PeerGuard</code> paired-peer IP matching. Cross-platform <code>SecureChannel v2</code> primitives (Swift CryptoKit, Kotlin <code>javax.crypto</code>, Rust <code>aes-gcm</code>) with X25519 ephemeral key agreement and HKDF-SHA256 per-port keys are implemented and documented prior to wire activation.
+                <strong>Today (v2.0):</strong> after 6-digit PIN pairing, traffic between your Mac and Android is plaintext TCP on your local network. The PIN gates who can pair; it does not encrypt what follows. Secondary ports (<code>48722-48724</code>) enforce <code>PeerGuard</code> paired-peer IP matching. Use it only on networks you trust.
+              </p>
+              <p>
+                <strong>Roadmap (v2.1):</strong> <code>SecureChannel v2</code> will encrypt the session with AES-256-GCM, keyed via X25519 and HKDF-SHA256. The primitives are prototyped across Swift, Kotlin, and Rust, not shipped on the wire yet, and this notice will say so until they are.
               </p>
               <button
                 type="button"

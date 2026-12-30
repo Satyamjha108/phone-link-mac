@@ -1,17 +1,14 @@
 <div align="center">
   <img src="assets/AppIcon-1024.png" alt="Phone Link for Mac Logo" width="110" />
   <h1>Phone Link for Mac</h1>
-  <p><strong>Native Microsoft Phone Link alternative for macOS &amp; Android over local Wi-Fi</strong></p>
-  <p>Mirror Android notifications, cast &amp; control your phone screen, answer/place calls with Mac mic &amp; speakers, browse SMS &amp; Google Messages, sync Gallery photos, and explore phone files — with zero cloud servers.</p>
+  <p><strong>Native Android-to-macOS continuity over local Wi-Fi, with zero cloud servers</strong></p>
+  <p><a href="https://satyamkumar.me/phone-link-mac/"><strong>satyamkumar.me/phone-link-mac</strong></a></p>
+  <p>Mirror Android notifications, cast and control your phone screen, answer/place calls with Mac mic and speakers, browse SMS and Google Messages, sync Gallery photos, and explore phone files, with zero cloud servers.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Android%208%2B-0ea5e9?style=for-the-badge" alt="Platform: macOS 14+ | Android 8+" />
-    <img src="https://img.shields.io/badge/Stack-SwiftUI%20%7C%20Kotlin-6366f1?style=for-the-badge" alt="Stack: SwiftUI | Kotlin" />
-    <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="License: MIT" />
-    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v2.0.0-f59e0b?style=for-the-badge" alt="Latest Release v2.0.0" />
-    </a>
-    <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20Wi--Fi%20%E2%80%A2%20Zero%20Cloud-14b8a6?style=for-the-badge" alt="100% Local Wi-Fi • Zero Cloud" />
+    <a href="https://github.com/Satyamjha108/phone-link-mac/releases/latest"><img src="https://img.shields.io/badge/v2.0.0-2E6FA3?style=flat-square&label=release&labelColor=11110E" alt="Latest Release v2.0.0" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/MIT-5F8F6D?style=flat-square&label=license&labelColor=11110E" alt="License: MIT" /></a>
+    <a href="https://satyamkumar.me/"><img src="https://img.shields.io/badge/satyamkumar.me-11110E?style=flat-square&label=studio&labelColor=201F1A" alt="Studio" /></a>
     <a href="https://releaseszn.com/p/phone-link-mac?ref=badge">
       <img src="https://releaseszn.com/badge/phone-link-mac.svg" alt="releaseszn" />
     </a>
@@ -27,12 +24,20 @@
 
 ---
 
+## Security, honestly
+
+> **Today (v2.0):** after 6-digit PIN pairing, traffic between your Mac and Android is plaintext TCP on your local network. The PIN gates who can pair; it does not encrypt what follows. Use it on networks you trust.
+>
+> **Roadmap (v2.1):** `SecureChannel v2` will encrypt the session with AES-256-GCM, keyed via X25519 + HKDF-SHA256. The primitives are prototyped, not shipped, and this section will say so until they are.
+
+---
+
 ## Why Phone Link for Mac?
 
-Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity & iPhone Mirroring** — but connecting an **Android phone to macOS** seamlessly over Wi-Fi has always required fragmented tools. **Phone Link for Mac** unifies everything into a native **SwiftUI Liquid Glass** macOS app and a lightweight **Kotlin** Android companion.
+Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity & iPhone Mirroring**, while connecting an **Android phone to macOS** over Wi-Fi usually takes fragmented tools. **Phone Link for Mac** unifies everything into a native **SwiftUI** macOS app and a lightweight **Kotlin** Android companion.
 
-- **100% Local-First & Private**: No cloud relays, no accounts, no telemetry. All traffic stays on your local Wi-Fi with CSPRNG 6-digit PIN pairing, constant-time auth checks, 5-attempt lockout, and persistent session tokens.
-- **v2.0 Security & Experimental HFP**: Cross-platform `SecureChannel v2` (AES-256-GCM + HKDF-SHA256 + X25519) primitives across macOS, Android, and Windows, plus an opt-in **Experimental Bluetooth Call Mode (HFP 1.7)** toggle under *Pair &amp; Privacy*.
+- **100% Local-First & Private**: No cloud relays, no accounts, no telemetry. Pairing uses a CSPRNG 6-digit PIN, constant-time auth checks, 5-attempt lockout, and persistent session tokens.
+- **Experimental HFP**: Opt-in **Experimental Bluetooth Call Mode (HFP 1.7)** toggle under *Pair &amp; Privacy*.
 - **Privacy Lock**: One-click toggle in the Mac sidebar blurs/hides notification and message previews during screen shares or meetings.
 
 ---
@@ -40,7 +45,7 @@ Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity &
 ## Key Features
 
 - **Real-Time Notification Mirroring**: Mirror WhatsApp, Google Messages, Gmail, and all Android notifications to macOS Notification Center, Menu Bar, and Dashboard, with two-way dismissal.
-- **Live Android Screen Mirroring & Remote Touch Control**: Cast your Android screen at ~22 FPS (`MediaProjection`) into a Mac phone frame and click, swipe, or trigger **Back / Home / Recents** from your Mac.
+- **Live Android Screen Mirroring & Remote Touch Control**: Cast your Android screen (22 FPS over Wi-Fi on our test rig at close range to the router) via `MediaProjection` into a Mac phone frame and click, swipe, or trigger **Back / Home / Recents** from your Mac.
 - **Phone Dialer, Call Controls & Two-Way Call Audio**: Dial numbers or synced contacts from Mac (`TelecomManager.placeCall`), **Answer / Decline / Mute / End** calls, and route live 16 kHz PCM call audio through your Mac's microphone and speakers.
 - **SMS / Google Messages Inbox**: Full two-pane conversation threads with contact name resolution, real-time incoming SMS alerts, and instant replies from Mac.
 - **Phone File Explorer & Seamless File Sharing**: Browse Android storage (`Downloads`, `DCIM`, `Documents`, etc.) directly from Mac, download any file to `~/Downloads/PhoneLink/`, or drag-and-drop upload files to your phone.
@@ -51,9 +56,9 @@ Windows has **Microsoft Phone Link**, and iPhone users have **Apple Continuity &
 
 ## Visual Preview & Architecture
 
-| macOS Liquid Glass Dashboard | Android Companion (v2.0.0) |
+| macOS Review Dashboard | Android Companion (v2.0.0) |
 | :---: | :---: |
-| <img src="assets/screenshot-macos.jpg" alt="Phone Link for Mac Liquid Glass Dashboard" width="620" /> | <img src="assets/screenshot-android.png" alt="Phone Link Android Companion App" width="220" /> |
+| <img src="assets/screenshot-macos.jpg" alt="Phone Link for Mac Review Dashboard" width="620" /> | <img src="assets/screenshot-android.png" alt="Phone Link Android Companion App" width="220" /> |
 
 ### Architecture
 
@@ -67,7 +72,7 @@ flowchart LR
     end
 
     subgraph Mac["Phone Link for Mac (SwiftUI · macOS 14+)"]
-        UI["Liquid Glass Dashboard & MenuBarExtra"]
+        UI["macOS Dashboard & MenuBarExtra"]
         AV["AVAudioEngine PCM Bridge"]
         SM["ScreenMirrorServer"]
         FT["FileTransferServer"]
@@ -86,7 +91,7 @@ flowchart LR
 
 | Feature | Phone Link for Mac | KDE Connect | scrcpy |
 | :--- | :---: | :---: | :---: |
-| **Native macOS Liquid Glass UI (SwiftUI)** | ✅ Yes | ❌ Qt / Cross-platform | ❌ Raw SDL window |
+| **Native macOS Dashboard (SwiftUI)** | ✅ Yes | ❌ Qt / Cross-platform | ❌ Raw SDL window |
 | **100% Local Wi-Fi (Zero Cloud)** | ✅ Yes | ✅ Yes | ✅ USB / ADB TCP |
 | **No ADB / Developer Mode Required** | ✅ Yes | ✅ Yes | ❌ Requires USB Debugging |
 | **Real-Time Notifications + Privacy Lock** | ✅ Yes | ✅ Yes (no privacy lock) | ❌ No |
@@ -109,7 +114,7 @@ flowchart LR
 
 - **macOS permissions**: Local Network (`_phonelink._tcp` / TCP `48721–48724`), Microphone (call bridge), and Bluetooth (fallback transport). macOS Accessibility is **not** required.
 - **Android permissions**: Notification Access, Remote Control Accessibility Service (optional, for clicking/swiping from Mac), All Files Access (optional, for File Explorer), SMS, Calls, Contacts, Photos, and Audio.
-- **Transport note**: Traffic after 6-digit PIN pairing is currently plaintext TCP on your local LAN — use only on trusted private Wi-Fi networks until TLS/AES-GCM encryption ships.
+- **Transport note**: Traffic after 6-digit PIN pairing is currently plaintext TCP on your local LAN, use only on trusted private Wi-Fi networks until TLS/AES-GCM encryption ships.
 
 Read the full permission-to-source-file mapping, transport security model, and threat model in **[SECURITY.md](SECURITY.md)**.
 
@@ -182,12 +187,16 @@ python3 scripts/mock_phone.py --pin <6-DIGIT-PIN>
 
 ## Project Structure
 
-- `macos-app/` — Swift Package (`PhoneLinkCore` + `PhoneLinkMac` SwiftUI app)
-- `android-app/` — Kotlin Gradle project (`com.phonelink.mac`)
-- `docs/PROTOCOL.md` — Wire protocol specification (`48721–48724`)
-- `scripts/` — `build_dmg.sh` (macOS release packager) and `mock_phone.py` (simulator)
-- `assets/` — App icons (`AppIcon.icns`, `AppIcon-1024.png`)
+- `macos-app/`, Swift Package (`PhoneLinkCore` + `PhoneLinkMac` SwiftUI app)
+- `android-app/`, Kotlin Gradle project (`com.phonelink.mac`)
+- `docs/PROTOCOL.md`, Wire protocol specification (`48721–48724`)
+- `scripts/`, `build_dmg.sh` (macOS release packager) and `mock_phone.py` (simulator)
+- `assets/`, App icons (`AppIcon.icns`, `AppIcon-1024.png`)
 
 ## License
 
-MIT License — Copyright © 2026 **Satyam Kumar**. See [LICENSE](LICENSE).
+MIT License. Copyright © 2026 **Satyam Kumar**. See [LICENSE](LICENSE).
+
+---
+
+More from the studio · [Mac Digital Wellbeing](https://github.com/Satyamjha108/mac-digital-wellbeing) · [Tare Suite](https://github.com/Satyamjha108/tare-mac) · [Phone Link for Mac](https://github.com/Satyamjha108/phone-link-mac) · [MacLink Hotspot](https://github.com/Satyamjha108/maclink-hotspot) · [satyamkumar.me](https://satyamkumar.me/)
