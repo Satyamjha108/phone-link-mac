@@ -30,6 +30,17 @@
 >
 > **Roadmap (v2.1):** `SecureChannel v2` will encrypt the session with AES-256-GCM, keyed via X25519 + HKDF-SHA256. The primitives are prototyped, not shipped, and this section will say so until they are.
 
+| Port | Role | v2.0 today | v2.1 plan |
+| :--- | :--- | :--- | :--- |
+| `TCP 48721` | Control, PIN pairing, notifications, SMS, contacts, clipboard, touch | Plaintext TCP | `PLANNED` SecureChannel v2 |
+| `TCP 48722` | Two-way 16 kHz mono PCM call audio bridge | Plaintext TCP | `PLANNED` SecureChannel v2 |
+| `TCP 48723` | Binary file and full-res gallery photo transfer | Plaintext TCP | `PLANNED` SecureChannel v2 |
+| `TCP 48724` | 22 FPS JPEG screen mirror stream (test rig, close range) | Plaintext TCP | `PLANNED` SecureChannel v2 |
+
+**v2.1 Roadmap:** `PLANNED` X25519 key exchange · `PLANNED` HKDF-SHA256 · `PLANNED` AES-256-GCM session · `PLANNED` Signed auto-update.
+
+*(macOS DMG is ad-hoc signed. Developer ID notarization is an external dependency ($99/yr Apple Developer Program), tracked for future signed builds.)*
+
 ---
 
 ## Why Phone Link for Mac?

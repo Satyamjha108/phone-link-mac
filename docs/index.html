@@ -1105,8 +1105,70 @@
             </button>
           </div>
           <p class="dl-note">
-            Ad-hoc signed DMG builds require clearing the quarantine attribute once before first launch until Apple Developer notarization ships.
+            Ad-hoc signed DMG builds require clearing the quarantine attribute once before first launch. Developer ID notarization is an external dependency ($99/yr Apple Developer Program), tracked for v2.1+.
           </p>
+        </div>
+      </section>
+
+      <!-- PORT & SECURITY INSPECTOR + v2.1 ROADMAP -->
+      <section id="inspector" class="band" aria-labelledby="inspector-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index" style="color:#2e6fa3">Port Inspector</span>
+              <h2 id="inspector-title" class="section-title">What crosses each <em>port</em></h2>
+            </div>
+            <p class="section-lead">
+              Ports as implemented in v2.0. The v2.1 column is a plan, not a feature: it becomes fact when the code ships.
+            </p>
+          </div>
+          <div class="table-wrap">
+            <table class="spec-table">
+              <thead><tr><th>Port</th><th>Role</th><th>v2.0 today</th><th>v2.1 plan</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">TCP 48721</td><td>Control, PIN pairing, notifications, SMS, contacts, clipboard, touch</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
+                <tr><td class="mono">TCP 48722</td><td>Two-way 16 kHz mono PCM call audio bridge</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
+                <tr><td class="mono">TCP 48723</td><td>Binary file and full-res gallery photo transfer</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
+                <tr><td class="mono">TCP 48724</td><td>22 FPS JPEG screen mirror stream (test rig, close range)</td><td><span class="chip-shipped">Plaintext TCP</span></td><td><span class="chip-planned">PLANNED · SecureChannel v2</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;font-family:var(--font-mono);font-size:0.74rem">
+            <span class="chip-planned">PLANNED · X25519 key exchange</span>
+            <span class="chip-planned">PLANNED · HKDF-SHA256</span>
+            <span class="chip-planned">PLANNED · AES-256-GCM session</span>
+            <span class="chip-planned">PLANNED · Signed auto-update</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISIBLE FAQ (matches FAQPage JSON-LD verbatim) -->
+      <section id="faq" class="band" aria-labelledby="faq-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index" style="color:#2e6fa3">Questions</span>
+              <h2 id="faq-title" class="section-title">Asked and <em>answered</em></h2>
+            </div>
+          </div>
+          <div class="faq" style="--product-ink:#2e6fa3">
+            <details>
+              <summary>Is my data encrypted in transit?</summary>
+              <p class="faq-a">No. After PIN pairing, traffic is plaintext TCP on your local network. Encryption (SecureChannel v2) is on the v2.1 roadmap. Avoid untrusted networks.</p>
+            </details>
+            <details>
+              <summary>Does it use the cloud?</summary>
+              <p class="faq-a">Zero cloud. Mirroring, SMS and files travel over your local Wi-Fi between the two devices.</p>
+            </details>
+            <details>
+              <summary>What performance can I expect?</summary>
+              <p class="faq-a">22 FPS mirroring over Wi-Fi on our test rig (Apple Silicon Mac + Android phone) at close range to the router; conditions vary with distance and router.</p>
+            </details>
+            <details>
+              <summary>What does it cost?</summary>
+              <p class="faq-a">MIT open source, free, no subscriptions.</p>
+            </details>
+          </div>
         </div>
       </section>
     </main>
