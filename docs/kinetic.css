@@ -950,6 +950,10 @@ dialog.k-drawer[open].is-visible::backdrop {
    CORNER "ASK ME" GROUNDED AI ASSISTANT (Zero backend, zero phone lag, 0px)
    Stacked cleanly above .k-scroll-hud on desktop; safe-area bottom corner on mobile.
    ========================================================================== */
+/* Editorial polish: keep hero calm & corner tools clear of spec tables */
+.k-ask-fab { right: 0.75rem !important; bottom: 0.5rem !important; padding: 0.32rem 0.62rem !important; font-size: 0.62rem !important; opacity: 0.86; }
+.k-admin-tab { left: 0.75rem !important; bottom: 0.5rem !important; padding: 0.3rem 0.58rem !important; font-size: 0.62rem !important; opacity: 0.86; }
+@media (max-width: 900px) { .k-admin-tab { display: none !important; } }
 .k-ask-fab {
   position: fixed;
   right: 1.25rem;
