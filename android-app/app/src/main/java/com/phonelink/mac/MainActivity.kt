@@ -22,19 +22,25 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.phonelink.mac.ui.theme.AppTheme
+import com.phonelink.mac.ui.theme.attachTactilePress
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var theme: AppTheme
     private lateinit var statusText: TextView
+    private lateinit var statusDot: View
     private lateinit var stopRingBtn: Button
     private lateinit var hostInput: EditText
+    private lateinit var remoteHostInput: EditText
     private lateinit var portInput: EditText
     private lateinit var pinInput: EditText
 
@@ -83,108 +89,141 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        theme = AppTheme(this)
 
-        val rootBg = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#070B14"), Color.parseColor("#0E1526"), Color.parseColor("#07131E"))
-        )
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(theme.bgCanvas)
+        }
+
+        // Sticky Header Bar with scroll-triggered 1px hairline divider
+        val stickyHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(theme.dp(18f), theme.dp(18f), theme.dp(18f), theme.dp(12f))
+            setBackgroundColor(theme.bgCanvas)
+        }
+        val titleStack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val headerTitle = TextView(this).apply {
+            text = "Phone Link"
+            textSize = 20f
+            setTextColor(theme.textPrimary)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = -0.02f
+        }
+        val headerSubtitle = TextView(this).apply {
+            text = "Local Wi-Fi · SecureChannel v2 · BLE Fallback"
+            textSize = 11.5f
+            setTextColor(theme.textSecondary)
+            setPadding(0, theme.dp(2f), 0, 0)
+        }
+        titleStack.addView(headerTitle)
+        titleStack.addView(headerSubtitle)
+        stickyHeader.addView(titleStack)
+
+        val headerHairline = View(this).apply {
+            setBackgroundColor(theme.borderHairline)
+            alpha = 0f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, maxOf(1, theme.dp(0.75f)))
+        }
 
         val scroll = ScrollView(this).apply {
-            background = rootBg
+            setBackgroundColor(theme.bgCanvas)
+            isVerticalScrollBarEnabled = false
+        }
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val targetAlpha = (scrollY / theme.dp(20f).toFloat()).coerceIn(0f, 1f)
+            headerHairline.alpha = targetAlpha
         }
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 64, 40, 48)
+            setPadding(theme.dp(16f), theme.dp(10f), theme.dp(16f), theme.dp(28f))
         }
 
-        // Pro Admin Header Card
-        val headerCard = LinearLayout(this).apply {
+        // Status Card (neutral hairline surface + 7dp semantic dot)
+        val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(28, 24, 28, 24)
-            background = cardDrawable("#11192C", "#253454")
+            setPadding(theme.dp(14f), theme.dp(12f), theme.dp(14f), theme.dp(12f))
+            background = theme.hairlineCard(12f, theme.surfacePrimary, theme.borderHairline)
         }
-        val avatar = TextView(this).apply {
-            text = "SK"
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            width = 112
-            height = 112
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#06B6D4"), Color.parseColor("#6366F1"))
-            ).apply { cornerRadius = 56f }
+        statusDot = View(this).apply {
+            val sz = theme.dp(7.5f)
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = theme.dp(10f) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(theme.semanticAmber)
+            }
         }
-        val headerInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(26, 0, 0, 0)
-        }
-        val title = TextView(this).apply {
-            text = "Phone Link for Mac"
-            textSize = 21f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val adminSubtitle = TextView(this).apply {
-            text = "Admin: Satyam Kumar  •  v2.0"
-            textSize = 12.5f
-            setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(0, 4, 0, 0)
-        }
-        val privacyTag = TextView(this).apply {
-            text = "Local Wi-Fi • Auto-OTP • Screen Cast • Focus"
-            textSize = 11f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, 2, 0, 0)
-        }
-        headerInfo.addView(title)
-        headerInfo.addView(adminSubtitle)
-        headerInfo.addView(privacyTag)
-        headerCard.addView(avatar)
-        headerCard.addView(headerInfo)
-
         statusText = TextView(this).apply {
-            text = "●  Status: Disconnected"
-            textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#38BDF8"))
-            setPadding(26, 18, 26, 18)
-            background = cardDrawable("#0F172A", "#1E293B")
+            text = "Status: Disconnected"
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+            setTextColor(theme.textPrimary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        statusCard.addView(statusDot)
+        statusCard.addView(statusText)
 
-        stopRingBtn = gradientButton("STOP FIND MY PHONE RINGING", "#EF4444", "#B91C1C") {
+        stopRingBtn = primaryButton("Stop Ringing", theme.semanticCrimson) {
             PhoneLinkClient.stopRingtone(this)
         }.apply {
             visibility = if (PhoneLinkClient.isRinging) View.VISIBLE else View.GONE
         }
 
         val prefs = getSharedPreferences("phone_link_ui", Context.MODE_PRIVATE)
+        val syncPrefs = getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
         val inputCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 26)
-            background = cardDrawable("#11192C", "#22314F")
+            setPadding(theme.dp(16f), theme.dp(14f), theme.dp(16f), theme.dp(16f))
+            background = theme.hairlineCard(12f, theme.surfacePrimary, theme.borderHairline)
         }
-        inputCard.addView(sectionLabel("PAIR & CONNECT", "#38BDF8"))
+        inputCard.addView(sectionLabel("PAIR & CONNECT"))
 
         hostInput = styledInput("Mac IP (e.g. 192.168.1.42)", prefs.getString("host", "") ?: "")
+        remoteHostInput = styledInput(
+            "5G WireGuard IP (optional, e.g. 10.77.77.2)",
+            prefs.getString("remote_host", syncPrefs.getString("remote_host", "") ?: "") ?: ""
+        )
         portInput = styledInput("Port (default 48721)", prefs.getString("port", "48721") ?: "48721")
         pinInput = styledInput("6-digit Pairing PIN", prefs.getString("pin", "") ?: "")
 
-        val connectBtn = gradientButton("Connect to Mac", "#0EA5E9", "#2563EB") {
+        val lowLatencySwitch = Switch(this).apply {
+            text = "Low-Latency 5G Adaptive Cast"
+            textSize = 12.5f
+            setTextColor(theme.textSecondary)
+            isChecked = syncPrefs.getBoolean("low_latency_mirror", false)
+            setPadding(theme.dp(2f), theme.dp(10f), theme.dp(2f), theme.dp(6f))
+            setOnCheckedChangeListener { _, checked ->
+                syncPrefs.edit().putBoolean("low_latency_mirror", checked).apply()
+            }
+        }
+
+        val connectBtn = primaryButton("Connect to Mac", theme.accentCobalt) {
             val host = hostInput.text.toString().trim()
+            val remoteHost = remoteHostInput.text.toString().trim()
             val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
             val pin = pinInput.text.toString().trim()
-            if (host.isEmpty()) {
-                updateStatus("Enter your Mac's IP address first", "#F59E0B")
-                return@gradientButton
+            if (host.isEmpty() && remoteHost.isEmpty()) {
+                updateStatus("Enter your Mac's Wi-Fi IP or 5G WireGuard IP first", "#F59E0B")
+                return@primaryButton
             }
-            prefs.edit().putString("host", host).putString("port", "$port").putString("pin", pin).apply()
+            prefs.edit()
+                .putString("host", host)
+                .putString("remote_host", remoteHost)
+                .putString("port", "$port")
+                .putString("pin", pin)
+                .apply()
+            syncPrefs.edit().putString("remote_host", remoteHost).apply()
 
             val svcIntent = Intent(this@MainActivity, PhoneLinkForegroundService::class.java).apply {
                 putExtra(PhoneLinkForegroundService.EXTRA_HOST, host)
+                putExtra(PhoneLinkForegroundService.EXTRA_REMOTE_HOST, remoteHost)
                 putExtra(PhoneLinkForegroundService.EXTRA_PORT, port)
                 putExtra(PhoneLinkForegroundService.EXTRA_PIN, pin)
             }
@@ -195,7 +234,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val connectBtBtn = gradientButton("Connect via Bluetooth (No Same Wi-Fi Needed)", "#6366F1", "#4F46E5") {
+        val connectBtBtn = secondaryButton("Connect via Bluetooth (BLE Fallback)") {
             if (!BleGattTransport.hasBlePermissions(this@MainActivity)) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     ActivityCompat.requestPermissions(
@@ -211,7 +250,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 updateStatus("Allow Bluetooth permissions, then tap Connect via Bluetooth again", "#F59E0B")
-                return@gradientButton
+                return@secondaryButton
             }
             val pin = pinInput.text.toString().trim()
             val port = portInput.text.toString().trim().toIntOrNull() ?: 48721
@@ -228,33 +267,36 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val disconnectBtn = gradientButton("Disconnect", "#334155", "#1E293B") {
+        val disconnectBtn = secondaryButton("Disconnect") {
             runCatching {
                 stopService(Intent(this@MainActivity, PhoneLinkForegroundService::class.java))
             }
         }
 
         inputCard.addView(hostInput)
-        inputCard.addView(spacer(10))
+        inputCard.addView(spacer(theme.dp(8f)))
+        inputCard.addView(remoteHostInput)
+        inputCard.addView(spacer(theme.dp(8f)))
         inputCard.addView(portInput)
-        inputCard.addView(spacer(10))
+        inputCard.addView(spacer(theme.dp(8f)))
         inputCard.addView(pinInput)
+        inputCard.addView(lowLatencySwitch)
         inputCard.addView(connectBtn)
         inputCard.addView(connectBtBtn)
         inputCard.addView(disconnectBtn)
 
         val toolsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 26)
-            background = cardDrawable("#11192C", "#22314F")
+            setPadding(theme.dp(16f), theme.dp(14f), theme.dp(16f), theme.dp(16f))
+            background = theme.hairlineCard(12f, theme.surfacePrimary, theme.borderHairline)
         }
-        toolsCard.addView(sectionLabel("CAST, SCAN & SHARE", "#A78BFA"))
+        toolsCard.addView(sectionLabel("CAST, SCAN & SHARE"))
 
-        val screenCastBtn = gradientButton("Cast Phone Screen + Audio to Mac", "#8B5CF6", "#6366F1") {
+        val screenCastBtn = primaryButton("Cast Screen + Audio to Mac", theme.accentCobalt) {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
             if (host.isEmpty() && !PhoneLinkClient.isConnected()) {
                 updateStatus("Connect to Mac first before casting screen", "#F59E0B")
-                return@gradientButton
+                return@primaryButton
             }
             pendingAudioOnlyCast = false
             runCatching {
@@ -263,11 +305,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val audioOnlyBtn = gradientButton("Stream Phone Audio Only -> Mac", "#0EA5E9", "#0284C7") {
+        val audioOnlyBtn = secondaryButton("Stream Phone Audio Only") {
             val host = PhoneLinkClient.currentHost.ifEmpty { hostInput.text.toString().trim() }
             if (host.isEmpty()) {
                 updateStatus("Connect to Mac first before streaming audio", "#F59E0B")
-                return@gradientButton
+                return@secondaryButton
             }
             pendingAudioOnlyCast = true
             runCatching {
@@ -276,15 +318,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val snapDocBtn = gradientButton("Snap Document / Photo -> Mac", "#06B6D4", "#0284C7") {
+        val snapDocBtn = secondaryButton("Snap Document / Photo") {
             launchCameraSnap()
         }
 
-        val sendFileBtn = gradientButton("Send File / Photo to Mac", "#6366F1", "#4F46E5") {
+        val sendFileBtn = secondaryButton("Send File / Photo to Mac") {
             runCatching { filePicker.launch(arrayOf("*/*")) }
         }
 
-        val sendClipBtn = gradientButton("Send Clipboard -> Mac", "#10B981", "#059669") {
+        val sendClipBtn = secondaryButton("Send Clipboard to Mac") {
             runCatching {
                 val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cb.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
@@ -305,24 +347,21 @@ class MainActivity : AppCompatActivity() {
 
         val permsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 26)
-            background = cardDrawable("#11192C", "#22314F")
+            setPadding(theme.dp(16f), theme.dp(14f), theme.dp(16f), theme.dp(16f))
+            background = theme.hairlineCard(12f, theme.surfacePrimary, theme.borderHairline)
         }
-        permsCard.addView(sectionLabel("PERMISSIONS & SETUP", "#34D399"))
+        permsCard.addView(sectionLabel("PERMISSIONS & SETUP"))
 
-        val notifAccessBtn = gradientButton("1. Enable Notification Access", "#1E293B", "#1E293B") {
+        val notifAccessBtn = secondaryButton("1. Notification Access") {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
-
-        val permsBtn = gradientButton("2. Grant Calls, SMS, Camera & Photos", "#1E293B", "#1E293B") {
+        val permsBtn = secondaryButton("2. Calls, SMS, Camera & Photos") {
             requestNeededPermissions()
         }
-
-        val accessBtn = gradientButton("3. Enable Remote Touch Control", "#1E293B", "#1E293B") {
+        val accessBtn = secondaryButton("3. Remote Touch Control") {
             runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
-
-        val allFilesBtn = gradientButton("4. Grant All Files Access", "#1E293B", "#1E293B") {
+        val allFilesBtn = secondaryButton("4. All Files Access") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 runCatching {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
@@ -334,12 +373,10 @@ class MainActivity : AppCompatActivity() {
                 requestNeededPermissions()
             }
         }
-
-        val dndAccessBtn = gradientButton("5. Grant DND Access (Focus Sync)", "#1E293B", "#1E293B") {
+        val dndAccessBtn = secondaryButton("5. Do Not Disturb (Focus Sync)") {
             runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         }
-
-        val rootBtn = gradientButton("6. Grant Root (su) Auto-Setup & Call Audio", "#B45309", "#92400E") {
+        val rootBtn = secondaryButton("6. Root (su) Auto-Setup & Call Audio") {
             Thread {
                 val ok = RootHelper.grantAllViaRoot(this@MainActivity)
                 runOnUiThread {
@@ -359,26 +396,28 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(rootBtn)
 
         val footer = TextView(this).apply {
-            text = "Admin: Satyam Kumar • Phone Link for Mac v2.0"
-            textSize = 12f
+            text = "Satyam Kumar · Phone Link v2.0"
+            textSize = 11f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, 28, 0, 16)
+            setTextColor(theme.textTertiary)
+            setPadding(0, theme.dp(20f), 0, theme.dp(8f))
         }
 
-        rootLayout.addView(headerCard)
-        rootLayout.addView(spacer(16))
-        rootLayout.addView(statusText)
+        rootLayout.addView(statusCard)
         rootLayout.addView(stopRingBtn)
-        rootLayout.addView(spacer(18))
+        rootLayout.addView(spacer(theme.dp(14f)))
         rootLayout.addView(inputCard)
-        rootLayout.addView(spacer(18))
+        rootLayout.addView(spacer(theme.dp(14f)))
         rootLayout.addView(toolsCard)
-        rootLayout.addView(spacer(18))
+        rootLayout.addView(spacer(theme.dp(14f)))
         rootLayout.addView(permsCard)
         rootLayout.addView(footer)
         scroll.addView(rootLayout)
-        setContentView(scroll)
+
+        outer.addView(stickyHeader)
+        outer.addView(headerHairline)
+        outer.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(outer)
 
         PhoneLinkClient.onStatusChanged = { status ->
             runOnUiThread {
@@ -412,8 +451,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus(msg: String, hexColor: String) {
-        statusText.text = "●  $msg"
-        statusText.setTextColor(Color.parseColor(hexColor))
+        statusText.text = msg
+        val dotColor = when (hexColor.uppercase()) {
+            "#10B981" -> theme.semanticSage
+            "#EF4444" -> theme.semanticCrimson
+            "#F59E0B" -> theme.semanticAmber
+            else -> theme.accentCobalt
+        }
+        (statusDot.background as? GradientDrawable)?.setColor(dotColor)
     }
 
     private fun launchCameraSnap() {
@@ -432,57 +477,68 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun sectionLabel(title: String, hexColor: String): TextView {
+    private fun sectionLabel(title: String): TextView {
         return TextView(this).apply {
             text = title
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 10.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             letterSpacing = 0.08f
-            setTextColor(Color.parseColor(hexColor))
-            setPadding(0, 0, 0, 14)
-        }
-    }
-
-    private fun cardDrawable(fillHex: String, strokeHex: String): GradientDrawable {
-        return GradientDrawable().apply {
-            cornerRadius = 32f
-            setColor(Color.parseColor(fillHex))
-            setStroke(2, Color.parseColor(strokeHex))
+            setTextColor(theme.textTertiary)
+            setPadding(0, 0, 0, theme.dp(10f))
         }
     }
 
     private fun styledInput(hintText: String, initial: String): EditText {
         return EditText(this).apply {
             hint = hintText
-            setHintTextColor(Color.parseColor("#64748B"))
-            setTextColor(Color.WHITE)
+            setHintTextColor(theme.textTertiary)
+            setTextColor(theme.textPrimary)
+            textSize = 13.5f
+            fontFeatureSettings = "tnum"
             setText(initial)
-            setPadding(28, 24, 28, 24)
-            background = GradientDrawable().apply {
-                cornerRadius = 20f
-                setColor(Color.parseColor("#0A101F"))
-                setStroke(2, Color.parseColor("#1E293B"))
-            }
+            setPadding(theme.dp(12f), theme.dp(10f), theme.dp(12f), theme.dp(10f))
+            background = theme.hairlineCard(8f, theme.surfaceSecondary, theme.borderHairline)
         }
     }
 
-    private fun gradientButton(label: String, startHex: String, endHex: String, onClick: () -> Unit): Button {
+    private fun primaryButton(label: String, fillColor: Int, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = label
+            textSize = 13f
             setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             isAllCaps = false
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
-            ).apply {
-                cornerRadius = 22f
-            }
+            stateListAnimator = null
+            elevation = 0f
+            background = theme.hairlineCard(9f, fillColor, Color.TRANSPARENT)
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 14, 0, 0) }
+            ).apply { setMargins(0, theme.dp(8f), 0, 0) }
             layoutParams = lp
+            setPadding(theme.dp(12f), theme.dp(10f), theme.dp(12f), theme.dp(10f))
+            attachTactilePress(theme, haptic = true)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun secondaryButton(label: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(theme.textPrimary)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            isAllCaps = false
+            stateListAnimator = null
+            elevation = 0f
+            background = theme.hairlineCard(9f, theme.surfaceSecondary, theme.borderHairline)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, theme.dp(7f), 0, 0) }
+            layoutParams = lp
+            setPadding(theme.dp(12f), theme.dp(10f), theme.dp(12f), theme.dp(10f))
+            attachTactilePress(theme, haptic = true)
             setOnClickListener { onClick() }
         }
     }

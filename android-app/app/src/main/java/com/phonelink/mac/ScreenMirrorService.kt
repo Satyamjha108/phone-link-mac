@@ -2,6 +2,7 @@ package com.phonelink.mac
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -27,6 +28,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Base64
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.BufferedOutputStream
@@ -39,6 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ScreenMirrorService : Service() {
 
     companion object {
+        private const val TAG = "ScreenMirrorService"
+        private const val NOTIFICATION_ID = 1002
         const val CHANNEL_ID = "phone_link_mirror"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_DATA = "data"
@@ -63,6 +67,7 @@ class ScreenMirrorService : Service() {
     private var audioRecord: AudioRecord? = null
     private var didMuteMusic = false
     private val running = AtomicBoolean(false)
+    private val sessionGen = java.util.concurrent.atomic.AtomicInteger(0)
     private var lastFrameTimeMs = 0L
 
     @Volatile private var currentTargetW = 480
@@ -77,29 +82,30 @@ class ScreenMirrorService : Service() {
         super.onCreate()
         activeInstance = this
         createChannel()
-        val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Phone Link Screen & Audio")
-            .setContentText("Casting screen & media audio to Mac")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setOngoing(true)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(this, 1002, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(1002, notif)
-        }
+        promoteToForeground("Preparing screen mirroring…")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        @Suppress("DEPRECATION")
-        val data: Intent? = intent?.getParcelableExtra(EXTRA_DATA)
-        val host = intent?.getStringExtra(EXTRA_HOST).orEmpty()
-        val audioOnly = intent?.getBooleanExtra(EXTRA_AUDIO_ONLY, false) ?: false
+        if (intent == null) {
+            Log.w(TAG, "Null intent on restart; stopping service.")
+            stopForegroundAndSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_DATA)
+        }
+        val host = intent.getStringExtra(EXTRA_HOST).orEmpty()
+        val audioOnly = intent.getBooleanExtra(EXTRA_AUDIO_ONLY, false)
 
         if (resultCode != Activity.RESULT_OK || data == null || (host.isEmpty() && !PhoneLinkClient.isConnected())) {
-            stopSelf()
+            Log.w(TAG, "Invalid mirror intent extras (resultCode=$resultCode, hasData=${data != null})")
+            promoteToForeground("Stopping screen mirroring…")
+            stopForegroundAndSelf(startId)
             return START_NOT_STICKY
         }
 
@@ -107,8 +113,49 @@ class ScreenMirrorService : Service() {
         lowLatency5gMode = prefs.getBoolean("low_latency_mirror", false)
         adaptiveIntervalMs = if (lowLatency5gMode) 28L else 45L
         adaptiveQuality = if (lowLatency5gMode) 52 else 65
-        startMirroring(resultCode, data, host, audioOnly)
+        if (!startMirroring(resultCode, data, host, audioOnly)) {
+            stopForegroundAndSelf(startId)
+        }
         return START_NOT_STICKY
+    }
+
+    private fun promoteToForeground(statusText: String): Boolean {
+        val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Phone Link Screen & Audio")
+            .setContentText(statusText)
+            .setSmallIcon(R.drawable.ic_stat_phone_link)
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
+
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        } else {
+            0
+        }
+
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notif, fgsType)
+            true
+        } catch (e: SecurityException) {
+            Log.e(TAG, "SecurityException calling startForeground(MEDIA_PROJECTION)", e)
+            false
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is ForegroundServiceStartNotAllowedException
+            ) {
+                Log.e(TAG, "FGS start not allowed for ScreenMirrorService", e)
+            } else {
+                Log.e(TAG, "Unexpected error calling startForeground()", e)
+            }
+            false
+        }
+    }
+
+    private fun stopForegroundAndSelf(startId: Int? = null) {
+        releaseCaptureResources()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        if (startId != null) stopSelf(startId) else stopSelf()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -221,14 +268,59 @@ class ScreenMirrorService : Service() {
         }
     }
 
-    private fun startMirroring(resultCode: Int, data: Intent, host: String, audioOnly: Boolean) {
+    private fun releaseCaptureResources() {
+        runCatching { audioRecord?.stop(); audioRecord?.release() }
+        audioRecord = null
+        runCatching { audioSocket?.close() }
+        audioSocket = null
+        runCatching { virtualDisplay?.release() }
+        virtualDisplay = null
+        runCatching { imageReader?.close() }
+        imageReader = null
+        runCatching { mediaProjection?.stop() }
+        mediaProjection = null
+        runCatching { handlerThread?.quitSafely() }
+        handlerThread = null
+        runCatching { outStream?.close() }
+        outStream = null
+        runCatching { socket?.close() }
+        socket = null
+    }
+
+    private fun startMirroring(resultCode: Int, data: Intent, host: String, audioOnly: Boolean): Boolean {
+        // 1. Release any prior capture session FIRST so it cannot tear down
+        //    the newly-promoted FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION state.
+        releaseCaptureResources()
+
+        // 2. Actively promote with MEDIA_PROJECTION immediately before getMediaProjection().
+        if (!promoteToForeground("Casting screen & media audio to Mac")) {
+            Log.e(TAG, "Failed to enter MEDIA_PROJECTION foreground state; aborting capture.")
+            PhoneLinkClient.onStatusChanged?.invoke("Screen share permission required: tap Share Screen again")
+            return false
+        }
+
+        val myGen = sessionGen.incrementAndGet()
         running.set(true)
         val (initW, initH) = computeTargetDimensions()
         currentTargetW = initW
         currentTargetH = initH
 
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mgr.getMediaProjection(resultCode, data)
+        val projection = try {
+            mgr.getMediaProjection(resultCode, data)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "SecurityException acquiring MediaProjection", e)
+            PhoneLinkClient.onStatusChanged?.invoke("Screen permission expired: tap Share Screen again")
+            return false
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "IllegalStateException acquiring MediaProjection", e)
+            PhoneLinkClient.onStatusChanged?.invoke("Screen permission expired: tap Share Screen again")
+            return false
+        } ?: run {
+            Log.e(TAG, "getMediaProjection() returned null")
+            PhoneLinkClient.onStatusChanged?.invoke("Screen share failed: projection unavailable")
+            return false
+        }
         mediaProjection = projection
 
         val thread = HandlerThread("ScreenMirrorThread").apply { start() }
@@ -237,8 +329,10 @@ class ScreenMirrorService : Service() {
 
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                PhoneLinkClient.onStatusChanged?.invoke("Stream stopped")
-                stopSelf()
+                if (sessionGen.get() == myGen) {
+                    PhoneLinkClient.onStatusChanged?.invoke("Stream stopped")
+                    stopSelf()
+                }
             }
         }, bgHandler)
 
@@ -246,7 +340,7 @@ class ScreenMirrorService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startInternalAudioStream(projection, host)
             }
-            return
+            return true
         }
 
         Thread {
@@ -269,6 +363,8 @@ class ScreenMirrorService : Service() {
                 } else {
                     false
                 }
+
+                if (!running.get() || sessionGen.get() != myGen) return@Thread
 
                 if (!connectedTcp) {
                     if (!PhoneLinkClient.isConnected()) {
@@ -301,11 +397,15 @@ class ScreenMirrorService : Service() {
                 if (!useBluetoothMirror && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startInternalAudioStream(projection, host)
                 }
+            } catch (se: SecurityException) {
+                PhoneLinkClient.onStatusChanged?.invoke("Screen permission expired: tap Share Screen again")
+                stopSelf()
             } catch (e: Exception) {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen mirror failed: ${e.message}")
                 stopSelf()
             }
         }.start()
+        return true
     }
 
     @SuppressLint("MissingPermission")
@@ -396,14 +496,7 @@ class ScreenMirrorService : Service() {
             }
             didMuteMusic = false
         }
-        runCatching { audioRecord?.stop(); audioRecord?.release() }
-        runCatching { audioSocket?.close() }
-        runCatching { virtualDisplay?.release() }
-        runCatching { imageReader?.close() }
-        runCatching { mediaProjection?.stop() }
-        runCatching { handlerThread?.quitSafely() }
-        runCatching { outStream?.close() }
-        runCatching { socket?.close() }
+        releaseCaptureResources()
         super.onDestroy()
     }
 

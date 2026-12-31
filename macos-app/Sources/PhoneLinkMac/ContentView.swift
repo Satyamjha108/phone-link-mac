@@ -30,6 +30,51 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .pair: return "lock.shield.fill"
         }
     }
+
+    var jewelTop: Color {
+        switch self {
+        case .home: return PhoneLinkPalette.cobaltTop
+        case .notifications: return PhoneLinkPalette.roseTop
+        case .screen: return PhoneLinkPalette.violetTop
+        case .messages: return PhoneLinkPalette.emeraldTop
+        case .dialer: return PhoneLinkPalette.cyanTop
+        case .contacts: return PhoneLinkPalette.cobaltTop
+        case .photos: return PhoneLinkPalette.amberTop
+        case .explorer: return PhoneLinkPalette.amberTop
+        case .filesAndTools: return PhoneLinkPalette.cyanTop
+        case .pair: return PhoneLinkPalette.slateTop
+        }
+    }
+
+    var jewelBottom: Color {
+        switch self {
+        case .home: return PhoneLinkPalette.cobaltBottom
+        case .notifications: return PhoneLinkPalette.roseBottom
+        case .screen: return PhoneLinkPalette.violetBottom
+        case .messages: return PhoneLinkPalette.emeraldBottom
+        case .dialer: return PhoneLinkPalette.cyanBottom
+        case .contacts: return PhoneLinkPalette.cobaltBottom
+        case .photos: return PhoneLinkPalette.amberBottom
+        case .explorer: return PhoneLinkPalette.amberBottom
+        case .filesAndTools: return PhoneLinkPalette.cyanBottom
+        case .pair: return PhoneLinkPalette.slateBottom
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .home: return PhoneLinkPalette.cobalt
+        case .notifications: return PhoneLinkPalette.rose
+        case .screen: return PhoneLinkPalette.violet
+        case .messages: return PhoneLinkPalette.sage
+        case .dialer: return PhoneLinkPalette.cyan
+        case .contacts: return PhoneLinkPalette.cobalt
+        case .photos: return PhoneLinkPalette.amber
+        case .explorer: return PhoneLinkPalette.amber
+        case .filesAndTools: return PhoneLinkPalette.cyan
+        case .pair: return PhoneLinkPalette.cobalt
+        }
+    }
 }
 
 final class DashboardUIState: ObservableObject {
@@ -54,56 +99,48 @@ final class DashboardUIState: ObservableObject {
 }
 
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = 14
     let content: Content
 
-    init(cornerRadius: CGFloat = 16, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 14, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.content = content()
     }
 
     var body: some View {
         content
-            .background(
-                Color(red: 0.08, green: 0.11, blue: 0.18).opacity(0.92),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.16), .cyan.opacity(0.12), .white.opacity(0.05)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(color: .black.opacity(0.22), radius: 8, x: 0, y: 4)
+            .phoneLinkGlassCard(cornerRadius: cornerRadius)
     }
 }
 
 struct ContentView: View {
     @ObservedObject var store: PhoneLinkStore
     @ObservedObject var uiState: DashboardUIState
+    @Namespace private var sidebarNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            // Crisp, GPU-friendly dark slate gradient (zero live blur lag)
-            LinearGradient(
-                colors: [
-                    Color(red: 0.04, green: 0.06, blue: 0.11),
-                    Color(red: 0.07, green: 0.08, blue: 0.16),
-                    Color(red: 0.04, green: 0.09, blue: 0.14)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+            PhoneLinkVisualEffectView(
+                material: .underWindowBackground,
+                blendingMode: .behindWindow,
+                state: .active
             )
             .ignoresSafeArea()
 
+            // Soft jewel aura that subtly echoes the selected section
+            RadialGradient(
+                colors: [uiState.selectedTab.accentColor.opacity(0.13), Color.clear],
+                center: .topTrailing,
+                startRadius: 30,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+            .animation(.easeOut(duration: 0.35), value: uiState.selectedTab)
+
             HStack(spacing: 12) {
                 sidebar
-                    .frame(width: 232)
+                    .frame(width: 236)
 
                 VStack(spacing: 10) {
                     topCommandBar
@@ -116,235 +153,291 @@ struct ContentView: View {
                         activeCallBanner(call)
                     }
 
-                    GlassCard(cornerRadius: 18) {
-                        Group {
-                            switch uiState.selectedTab {
-                            case .home:
-                                homeOverviewView
-                            case .notifications:
-                                notificationsView
-                            case .screen:
-                                phoneScreenView
-                            case .messages:
-                                smsInboxView
-                            case .dialer:
-                                dialerAndCallsView
-                            case .contacts:
-                                contactsView
-                            case .photos:
-                                photosView
-                            case .explorer:
-                                phoneExplorerView
-                            case .filesAndTools:
-                                filesAndToolsView
-                            case .pair:
-                                pairView
-                            }
+                    Group {
+                        switch uiState.selectedTab {
+                        case .home:
+                            homeOverviewView
+                        case .notifications:
+                            notificationsView
+                        case .screen:
+                            phoneScreenView
+                        case .messages:
+                            smsInboxView
+                        case .dialer:
+                            dialerAndCallsView
+                        case .contacts:
+                            contactsView
+                        case .photos:
+                            photosView
+                        case .explorer:
+                            phoneExplorerView
+                        case .filesAndTools:
+                            filesAndToolsView
+                        case .pair:
+                            pairView
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .phoneLinkGlassCard(cornerRadius: 16, tint: uiState.selectedTab.accentColor)
                 }
             }
             .padding(12)
+            .padding(.top, 16)
         }
-        .preferredColorScheme(.dark)
+        .tint(PhoneLinkPalette.cobalt)
         .onAppear {
             store.markAllRead()
         }
     }
 
     private var topCommandBar: some View {
-        GlassCard(cornerRadius: 14) {
-            HStack(spacing: 10) {
-                Label(uiState.selectedTab.rawValue, systemImage: uiState.selectedTab.icon)
-                    .font(.headline)
+        HStack(spacing: 10) {
+            PhoneLinkJewelIcon(
+                symbol: uiState.selectedTab.icon,
+                topColor: uiState.selectedTab.jewelTop,
+                bottomColor: uiState.selectedTab.jewelBottom,
+                size: 24
+            )
+            Text(uiState.selectedTab.rawValue)
+                .font(.system(size: 14, weight: .semibold))
+                .tracking(-0.2)
+                .foregroundStyle(PhoneLinkPalette.textPrimary)
+
+            Spacer()
+
+            if let latestOtp = store.otpHistory.first {
+                Button {
+                    store.copyOtpToClipboard(latestOtp.code)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "key.viewfinder")
+                        Text(latestOtp.code)
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                    }
                     .foregroundStyle(.white)
-
-                Spacer()
-
-                if let latestOtp = store.otpHistory.first {
-                    Button {
-                        store.copyOtpToClipboard(latestOtp.code)
-                    } label: {
-                        Label("OTP: \(latestOtp.code)", systemImage: "key.fill")
-                            .font(.caption.bold())
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.mint)
-                    .foregroundStyle(.black)
-                    .help("Click to copy latest OTP from \(latestOtp.sender)")
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                 }
-
-                Button {
-                    if store.isFocusActive {
-                        store.stopFocusSession()
-                    } else {
-                        store.startFocusSession(minutes: 25)
-                    }
-                } label: {
-                    if store.isFocusActive {
-                        let m = store.focusRemainingSeconds / 60
-                        let s = store.focusRemainingSeconds % 60
-                        Label(String(format: "Focus %02d:%02d", m, s), systemImage: "moon.fill")
-                            .font(.caption.bold())
-                    } else {
-                        Label("25m Focus", systemImage: "moon.stars")
-                            .font(.caption.bold())
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(store.isFocusActive ? .purple : .white.opacity(0.14))
-
-                Button {
-                    store.toggleRingPhone()
-                } label: {
-                    Label(store.isRingingPhone ? "Stop Ring" : "Find Phone", systemImage: "iphone.radiowaves.left.and.right")
-                        .font(.caption.bold())
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(store.isRingingPhone ? .red : .orange.opacity(0.85))
+                .buttonStyle(PhoneLinkButtonStyle(topColor: PhoneLinkPalette.emeraldTop, bottomColor: PhoneLinkPalette.emeraldBottom, cornerRadius: 8))
+                .help("Click to copy latest OTP from \(latestOtp.sender)")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+
+            Button {
+                if store.isFocusActive {
+                    store.stopFocusSession()
+                } else {
+                    store.startFocusSession(minutes: 25)
+                }
+            } label: {
+                if store.isFocusActive {
+                    let m = store.focusRemainingSeconds / 60
+                    let s = store.focusRemainingSeconds % 60
+                    Label(String(format: "%02d:%02d", m, s), systemImage: "moon.fill")
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                } else {
+                    Label("25m Focus", systemImage: "moon.stars")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .phoneLinkGlassCard(cornerRadius: 8)
+                }
+            }
+            .buttonStyle(PhoneLinkButtonStyle(topColor: PhoneLinkPalette.violetTop, bottomColor: PhoneLinkPalette.violetBottom, prominent: store.isFocusActive, cornerRadius: 8))
+
+            Button {
+                store.toggleRingPhone()
+            } label: {
+                Label(store.isRingingPhone ? "Stop Ring" : "Find Phone", systemImage: "iphone.radiowaves.left.and.right")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(store.isRingingPhone ? .white : PhoneLinkPalette.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .phoneLinkGlassCard(cornerRadius: 8, tint: store.isRingingPhone ? PhoneLinkPalette.rose : nil)
+            }
+            .buttonStyle(PhoneLinkButtonStyle(topColor: PhoneLinkPalette.roseTop, bottomColor: PhoneLinkPalette.roseBottom, prominent: store.isRingingPhone, cornerRadius: 8))
         }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
+        .phoneLinkGlassCard(cornerRadius: 12, elevated: true)
     }
 
     private func batteryAlertBanner(_ text: String) -> some View {
-        HStack {
-            Image(systemName: "battery.100.bolt")
-                .foregroundStyle(.yellow)
+        HStack(spacing: 8) {
+            PhoneLinkJewelIcon(symbol: "battery.100.bolt", topColor: PhoneLinkPalette.amberTop, bottomColor: PhoneLinkPalette.amberBottom, size: 20)
             Text(text)
-                .font(.subheadline.bold())
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(PhoneLinkPalette.textPrimary)
             Spacer()
             Button("Dismiss") { store.batteryAlertMessage = nil }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.orange.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.5)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .phoneLinkGlassCard(cornerRadius: 10, tint: PhoneLinkPalette.amber)
     }
 
     private var sidebar: some View {
-        GlassCard(cornerRadius: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(statusColor)
-                            .frame(width: 10, height: 10)
-                            .shadow(color: statusColor.opacity(0.9), radius: 5)
-                        Text(statusTitle)
-                            .font(.headline)
+        VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 7) {
+                    ZStack {
+                        Circle().fill(statusColor.opacity(0.32)).frame(width: 11, height: 11)
+                        Circle().fill(statusColor).frame(width: 6.5, height: 6.5)
+                    }
+                    Text(statusTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
+                        .lineLimit(1)
+                }
+
+                if let battery = store.batteryLevel {
+                    HStack(spacing: 5) {
+                        Image(systemName: store.isCharging ? "battery.100.bolt" : "battery.75")
+                            .foregroundStyle(store.isCharging ? PhoneLinkPalette.sage : PhoneLinkPalette.textSecondary)
+                        Text("\(battery)%")
+                            .font(.system(size: 11, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(PhoneLinkPalette.textSecondary)
+                        if store.isCharging {
+                            Text("· Charging")
+                                .font(.system(size: 11))
+                                .foregroundStyle(PhoneLinkPalette.sage)
+                        }
+                    }
+                } else {
+                    Text(store.transportLabel)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(store.isEncryptedV2 ? PhoneLinkPalette.sage : PhoneLinkPalette.textSecondary)
+                    Text(store.bluetoothServerStatus)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(PhoneLinkPalette.cyan.opacity(0.9))
+                        .lineLimit(1)
+                }
+
+                if let bt = store.bluetoothDeviceName {
+                    HStack(spacing: 4) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .foregroundStyle(PhoneLinkPalette.cyan)
+                        Text(bt)
                             .lineLimit(1)
                     }
-
-                    if let battery = store.batteryLevel {
-                        HStack(spacing: 6) {
-                            Image(systemName: store.isCharging ? "battery.100.bolt" : "battery.75")
-                                .foregroundStyle(store.isCharging ? .green : .secondary)
-                            Text("\(battery)%")
-                            if store.isCharging {
-                                Text("Charging")
-                                    .foregroundStyle(.green)
-                            }
-                        }
-                        .font(.caption)
-                    } else {
-                        Text("Wi-Fi Port \(store.listeningPort)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(store.bluetoothServerStatus)
-                            .font(.caption2)
-                            .foregroundStyle(.cyan.opacity(0.85))
-                    }
-
-                    if let bt = store.bluetoothDeviceName {
-                        HStack(spacing: 4) {
-                            Image(systemName: "wave.3.right.circle.fill")
-                                .foregroundStyle(.cyan)
-                            Text("BT: \(bt)")
-                                .lineLimit(1)
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(PhoneLinkPalette.textSecondary)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 4) {
-                        ForEach(DashboardTab.allCases) { tab in
-                            Button {
-                                uiState.selectedTab = tab
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: tab.icon)
-                                        .frame(width: 20)
-                                        .foregroundStyle(uiState.selectedTab == tab ? .cyan : .secondary)
-                                    Text(tab.rawValue)
-                                        .font(.subheadline.weight(uiState.selectedTab == tab ? .semibold : .regular))
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(
-                                    uiState.selectedTab == tab
-                                        ? AnyShapeStyle(LinearGradient(colors: [.cyan.opacity(0.32), .indigo.opacity(0.35)], startPoint: .leading, endPoint: .trailing))
-                                        : AnyShapeStyle(Color.clear),
-                                    in: RoundedRectangle(cornerRadius: 10)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle(isOn: $store.privacyHidePreviews) {
-                        Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash.fill" : "eye.fill")
-                            .font(.caption)
-                    }
-                    .toggleStyle(.switch)
-
-                    Divider().opacity(0.3)
-
-                    HStack(spacing: 10) {
-                        Text("SK")
-                            .font(.caption.bold())
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(
-                                LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: Circle()
-                            )
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 4) {
-                                Text("Satyam Kumar")
-                                    .font(.caption.bold())
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.cyan)
-                            }
-                            Text("Admin • Phone Link v2.0")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .padding(.top, 4)
             }
-            .padding(14)
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .phoneLinkGlassCard(cornerRadius: 11, tint: statusColor)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 3) {
+                    ForEach(DashboardTab.allCases) { tab in
+                        let isSelected = uiState.selectedTab == tab
+                        Button {
+                            withAnimation(reduceMotion ? .easeOut(duration: 0.1) : .snappy(duration: 0.22)) {
+                                uiState.selectedTab = tab
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                PhoneLinkJewelIcon(
+                                    symbol: tab.icon,
+                                    topColor: tab.jewelTop,
+                                    bottomColor: tab.jewelBottom,
+                                    size: 24
+                                )
+                                Text(tab.rawValue)
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(PhoneLinkPalette.textPrimary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(tab.accentColor.opacity(0.20))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .strokeBorder(
+                                                    LinearGradient(
+                                                        colors: [Color.white.opacity(0.26), tab.accentColor.opacity(0.28)],
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing
+                                                    ),
+                                                    lineWidth: 0.5
+                                                )
+                                        )
+                                        .matchedGeometryEffect(id: "pl-sidebar-active", in: sidebarNS)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $store.privacyHidePreviews) {
+                    Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash" : "eye")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(PhoneLinkPalette.textSecondary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: 0.5)
+
+                HStack(spacing: 9) {
+                    PhoneLinkJewelIcon(
+                        symbol: store.isEncryptedV2 ? "lock.shield.fill" : "lock.shield",
+                        topColor: store.isEncryptedV2 ? PhoneLinkPalette.emeraldTop : PhoneLinkPalette.slateTop,
+                        bottomColor: store.isEncryptedV2 ? PhoneLinkPalette.emeraldBottom : PhoneLinkPalette.slateBottom,
+                        size: 24
+                    )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Satyam Kumar")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(PhoneLinkPalette.textPrimary)
+                        Text(store.isEncryptedV2 ? "AES-256-GCM · v2" : "Phone Link v2.0")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(PhoneLinkPalette.textTertiary)
+                    }
+                }
+            }
+            .padding(.top, 2)
         }
+        .padding(12)
+        .phoneLinkSidebarGlass()
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.20), Color.white.opacity(0.05)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.5
+                )
+        )
     }
 
     private var statusColor: Color {
         switch store.connectionState {
-        case .connected: return .green
-        case .listening: return .orange
-        case .rejected: return .red
+        case .connected: return PhoneLinkPalette.sage
+        case .listening: return PhoneLinkPalette.amber
+        case .rejected: return PhoneLinkPalette.rose
         }
     }
 

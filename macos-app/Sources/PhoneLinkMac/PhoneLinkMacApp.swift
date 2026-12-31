@@ -10,6 +10,8 @@ struct PhoneLinkMacApp: App {
         Window("Phone Link for Mac", id: "main") {
             ContentView(store: store, uiState: uiState)
                 .frame(minWidth: 940, minHeight: 650)
+                .background(PhoneLinkWindowConfigurator())
+                .clearWindowContainer()
         }
         .windowStyle(.hiddenTitleBar)
 

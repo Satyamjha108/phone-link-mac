@@ -1,5 +1,6 @@
 package com.phonelink.mac
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +20,7 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.TelephonyManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -27,8 +29,11 @@ import java.util.UUID
 class PhoneLinkForegroundService : Service() {
 
     companion object {
+        private const val TAG = "PhoneLinkFGS"
+        private const val NOTIFICATION_ID = 1001
         const val CHANNEL_ID = "phone_link_sync"
         const val EXTRA_HOST = "host"
+        const val EXTRA_REMOTE_HOST = "remote_host"
         const val EXTRA_PORT = "port"
         const val EXTRA_PIN = "pin"
     }
@@ -116,18 +121,9 @@ class PhoneLinkForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val notification = buildNotification("Phone Link is running")
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceCompat.startForeground(
-                    this,
-                    1001,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(1001, notification)
-            }
+        if (!promoteToForeground("Phone Link is running")) {
+            stopSelf()
+            return
         }
         runCatching {
             ContextCompat.registerReceiver(
@@ -149,26 +145,71 @@ class PhoneLinkForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always satisfy the startForegroundService() contract first,
+        // even if the service was already running or extras are invalid.
+        if (!promoteToForeground("Phone Link is running")) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
         val prefs = getSharedPreferences("phone_link_prefs", Context.MODE_PRIVATE)
         val savedHost = prefs.getString("last_host", "").orEmpty()
+        val savedRemoteHost = prefs.getString("remote_host", "").orEmpty()
         val savedPort = prefs.getInt("last_port", 48721)
         val hasToken = !prefs.getString("session_token", null).isNullOrEmpty()
 
         val incomingHost = intent?.getStringExtra(EXTRA_HOST)
+        val incomingRemoteHost = intent?.getStringExtra(EXTRA_REMOTE_HOST)
+        val remoteHost = incomingRemoteHost?.trim() ?: savedRemoteHost
         val host = when {
             !incomingHost.isNullOrEmpty() -> incomingHost
             savedHost.isNotEmpty() -> savedHost
+            remoteHost.isNotEmpty() -> ""
             hasToken -> "" // Allow Bonjour MacDiscovery to find live IP automatically
-            else -> return START_NOT_STICKY
+            else -> {
+                Log.w(TAG, "Missing host and token; stopping service cleanly.")
+                stopForegroundAndSelf(startId)
+                return START_NOT_STICKY
+            }
         }
         val port = intent?.getIntExtra(EXTRA_PORT, savedPort) ?: savedPort
         val pin = intent?.getStringExtra(EXTRA_PIN) ?: ""
 
-        if (host.isNotEmpty()) {
-            prefs.edit().putString("last_host", host).putInt("last_port", port).apply()
-        }
-        PhoneLinkClient.connect(this, host, port, pin)
+        prefs.edit().apply {
+            if (host.isNotEmpty()) putString("last_host", host)
+            if (incomingRemoteHost != null) putString("remote_host", remoteHost)
+            putInt("last_port", port)
+        }.apply()
+        PhoneLinkClient.connect(this, host, port, pin, remoteHost)
         return START_STICKY
+    }
+
+    private fun promoteToForeground(statusText: String): Boolean {
+        val notification = buildNotification(statusText)
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        } else {
+            0
+        }
+
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+            true
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is ForegroundServiceStartNotAllowedException
+            ) {
+                Log.e(TAG, "FGS start not allowed", e)
+            } else {
+                Log.e(TAG, "startForeground failed", e)
+            }
+            false
+        }
+    }
+
+    private fun stopForegroundAndSelf(startId: Int) {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
@@ -225,8 +266,9 @@ class PhoneLinkForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Phone Link for Mac")
             .setContentText(text)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_phone_link)
             .setOngoing(true)
+            .setSilent(true)
             .build()
     }
 }

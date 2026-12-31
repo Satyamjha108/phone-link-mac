@@ -13,25 +13,52 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(isConnected ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
+            HStack(spacing: 9) {
+                PhoneLinkJewelIcon(
+                    symbol: isConnected ? "iphone.gen3.radiowaves.left.and.right" : "iphone.gen3",
+                    topColor: isConnected ? PhoneLinkPalette.emeraldTop : PhoneLinkPalette.amberTop,
+                    bottomColor: isConnected ? PhoneLinkPalette.emeraldBottom : PhoneLinkPalette.amberBottom,
+                    size: 26
+                )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(store.deviceName)
-                        .font(.headline)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
                         .lineLimit(1)
-                    Text("PIN: \(store.pairingPin) • \(store.localIP):\(store.listeningPort)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Text("PIN \(store.pairingPin) · \(store.localIP):\(store.listeningPort)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(PhoneLinkPalette.textSecondary)
                         .monospacedDigit()
                 }
                 Spacer()
                 if let battery = store.batteryLevel {
                     Label("\(battery)%", systemImage: store.isCharging ? "battery.100.bolt" : "battery.75")
-                        .font(.caption)
-                        .foregroundStyle(battery <= 20 && !store.isCharging ? .red : .primary)
+                        .font(.system(size: 11, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(battery <= 20 && !store.isCharging ? PhoneLinkPalette.rose : PhoneLinkPalette.textSecondary)
                 }
+            }
+
+            if let latestOtp = store.otpHistory.first {
+                Button {
+                    store.copyOtpToClipboard(latestOtp.code)
+                } label: {
+                    HStack(spacing: 7) {
+                        PhoneLinkJewelIcon(symbol: "key.viewfinder", topColor: PhoneLinkPalette.emeraldTop, bottomColor: PhoneLinkPalette.emeraldBottom, size: 20)
+                        Text("Copy OTP")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(PhoneLinkPalette.textPrimary)
+                        Spacer()
+                        Text(latestOtp.code)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(PhoneLinkPalette.sage)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .phoneLinkGlassCard(cornerRadius: 9, tint: PhoneLinkPalette.sage)
+                }
+                .buttonStyle(PhoneLinkButtonStyle(prominent: false))
             }
 
             // Quick Actions Row
@@ -40,91 +67,103 @@ struct MenuBarView: View {
                     store.toggleRingPhone()
                 } label: {
                     Label(store.isRingingPhone ? "Stop" : "Find", systemImage: "iphone.radiowaves.left.and.right")
-                        .font(.caption2.bold())
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(store.isRingingPhone ? .white : PhoneLinkPalette.textPrimary)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .phoneLinkGlassCard(cornerRadius: 7, tint: store.isRingingPhone ? PhoneLinkPalette.rose : PhoneLinkPalette.amber)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(store.isRingingPhone ? .red : .orange)
-                .controlSize(.small)
+                .buttonStyle(PhoneLinkButtonStyle(topColor: PhoneLinkPalette.roseTop, bottomColor: PhoneLinkPalette.roseBottom, prominent: store.isRingingPhone, cornerRadius: 7))
 
                 Button {
                     store.privacyHidePreviews.toggle()
                 } label: {
-                    Label(store.privacyHidePreviews ? "Locked" : "Privacy", systemImage: store.privacyHidePreviews ? "eye.slash.fill" : "eye.fill")
-                        .font(.caption2.bold())
+                    Label(store.privacyHidePreviews ? "Locked" : "Privacy", systemImage: store.privacyHidePreviews ? "eye.slash" : "eye")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .phoneLinkGlassCard(cornerRadius: 7)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(PhoneLinkButtonStyle(prominent: false))
 
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(store.pairingPin, forType: .string)
                 } label: {
                     Label("Copy PIN", systemImage: "doc.on.doc")
-                        .font(.caption2.bold())
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .phoneLinkGlassCard(cornerRadius: 7)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(PhoneLinkButtonStyle(prominent: false))
             }
 
             if let call = store.activeCall {
-                HStack {
-                    Image(systemName: "phone.fill")
-                        .foregroundStyle(.green)
-                    Text("Call: \(call.displayCaller)")
-                        .font(.subheadline.bold())
+                HStack(spacing: 7) {
+                    PhoneLinkJewelIcon(symbol: "phone.fill", topColor: PhoneLinkPalette.emeraldTop, bottomColor: PhoneLinkPalette.emeraldBottom, size: 20)
+                    Text("Call · \(call.displayCaller)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
                         .lineLimit(1)
                 }
-                .padding(8)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.green.opacity(0.15))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .phoneLinkGlassCard(cornerRadius: 9, tint: PhoneLinkPalette.sage)
             }
 
-            Divider()
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(height: 0.5)
 
             HStack {
-                Text("Recent Notifications")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.secondary)
+                Text("RECENT NOTIFICATIONS")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.5)
+                    .foregroundStyle(PhoneLinkPalette.textTertiary)
                 Spacer()
                 if !store.notifications.isEmpty {
-                    Button("Clear All") {
+                    Button("Clear") {
                         store.clearAllNotifications()
                     }
                     .buttonStyle(.link)
-                    .font(.caption2)
+                    .font(.system(size: 10.5))
                 }
             }
 
             if store.notifications.isEmpty {
                 Text("No recent notifications")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(PhoneLinkPalette.textTertiary)
+                    .padding(.vertical, 6)
             } else {
                 ForEach(store.notifications.prefix(5)) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(item.appName)
-                                .font(.caption2.bold())
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(PhoneLinkPalette.textSecondary)
                             Spacer()
                             Text(item.receivedAt, style: .time)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(.system(size: 10, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(PhoneLinkPalette.textTertiary)
                         }
                         Text(store.privacyHidePreviews ? "••••••" : item.title)
-                            .font(.caption.bold())
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(PhoneLinkPalette.textPrimary)
                             .lineLimit(1)
                         Text(store.privacyHidePreviews ? "Privacy Lock enabled" : item.text)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11))
+                            .foregroundStyle(PhoneLinkPalette.textSecondary)
                             .lineLimit(2)
                     }
-                    Divider()
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(height: 0.5)
                 }
             }
 
@@ -135,13 +174,24 @@ struct MenuBarView: View {
                         window.makeKeyAndOrderFront(nil)
                     }
                 }
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .buttonStyle(PhoneLinkButtonStyle(topColor: PhoneLinkPalette.cobaltTop, bottomColor: PhoneLinkPalette.cobaltBottom, cornerRadius: 8))
                 Spacer()
                 Button("Quit") {
                     NSApp.terminate(nil)
                 }
+                .buttonStyle(.borderless)
+                .foregroundStyle(PhoneLinkPalette.textSecondary)
+                .controlSize(.small)
             }
         }
-        .padding(12)
-        .frame(width: 330)
+        .padding(13)
+        .frame(width: 336)
+        .background(
+            PhoneLinkVisualEffectView(material: .popover, blendingMode: .behindWindow, state: .active)
+        )
     }
 }
