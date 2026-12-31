@@ -1,8 +1,35 @@
+import AppKit
 import SwiftUI
 import PhoneLinkCore
 
+final class PhoneLinkAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        focusMainWindow()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        focusMainWindow()
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func focusMainWindow() {
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            if let win = NSApp.windows.first(where: { $0.canBecomeMain }) {
+                win.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+}
+
 @main
 struct PhoneLinkMacApp: App {
+    @NSApplicationDelegateAdaptor(PhoneLinkAppDelegate.self) private var appDelegate
     @StateObject private var store = PhoneLinkStore()
     @StateObject private var uiState = DashboardUIState()
 
