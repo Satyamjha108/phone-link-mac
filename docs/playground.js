@@ -17,6 +17,21 @@
   const activeBrand = SITES[brand] ? brand : 'portfolio';
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function make(tag, attrs = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+    el.append(...children.map((child) => typeof child === 'string' ? document.createTextNode(child) : child));
+    return el;
+  }
+  function makeSvg(tag, attrs = {}, ...children) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+    el.append(...children.map((child) => typeof child === 'string' ? document.createTextNode(child) : child));
+    return el;
+  }
+  const toyHeader = (title) => make('div', { class: 'pg-head' },
+    make('span', { class: 'pg-title' }, title), make('button', { class: 'pg-x', 'data-close': '' }, 'x'));
 
   let sfxOn = false, audioCtx = null, toastTimer = null, fpsRaf = null, stepTimer = null;
   let shellOpen = false, toyOpen = false;
@@ -69,32 +84,29 @@
   function boot() {
     consoleEasterEgg();
 
-    const modeEl = document.createElement('button');
-    modeEl.className = 'pg-glass pg-mode pg-mono';
-    modeEl.title = 'Press ? for Vim keys, ~ for shell';
-    modeEl.innerHTML = '<i></i><span>NORMAL</span>';
+    const modeEl = make('button', { class: 'pg-glass pg-mode pg-mono', title: 'Press ? for Vim keys, ~ for shell' },
+      make('i'), make('span', {}, 'NORMAL'));
 
-    const dock = document.createElement('div');
-    dock.className = 'pg-glass pg-dock';
-    dock.innerHTML =
-      `<button class="pg-chip" data-act="toy" title="Interactive proof (t)"><span class="pg-dot-live"></span>${TOY_LABELS[activeBrand]}</button>` +
-      `<button class="pg-chip" data-act="sfx" title="Toggle micro-SFX (default OFF)">sfx:off</button>` +
-      `<button class="pg-chip" data-act="shell" title="Open terminal (~ or /)">&gt;_</button>`;
+    const dock = make('div', { class: 'pg-glass pg-dock' },
+      make('button', { class: 'pg-chip', 'data-act': 'toy', title: 'Interactive proof (t)' },
+        make('span', { class: 'pg-dot-live' }), TOY_LABELS[activeBrand]),
+      make('button', { class: 'pg-chip', 'data-act': 'sfx', title: 'Toggle micro-SFX (default OFF)' }, 'sfx:off'),
+      make('button', { class: 'pg-chip', 'data-act': 'shell', title: 'Open terminal (~ or /)' }, '>_'));
 
-    const toyEl = document.createElement('section');
-    toyEl.className = 'pg-glass pg-toy';
-    toyEl.setAttribute('aria-label', 'Interactive Proof');
+    const toyEl = make('section', { class: 'pg-glass pg-toy', 'aria-label': 'Interactive Proof' });
 
-    const shellEl = document.createElement('section');
-    shellEl.className = 'pg-glass pg-shell';
-    shellEl.setAttribute('aria-label', 'Developer Terminal');
-    shellEl.innerHTML =
-      `<div class="pg-term-bar"><div class="pg-lights"><span style="background:#ff5f56"></span><span style="background:#ffbd2e"></span><span style="background:#27c93f"></span></div>` +
-      `<span class="pg-mono" style="font-size:11px;color:var(--pg-muted)">satyam@${activeBrand} ~ zsh</span>` +
-      `<button class="pg-x" data-act="close-shell" aria-label="Close">x</button></div>` +
-      `<div class="pg-log"></div>` +
-      `<div class="pg-in-wrap"><span class="pg-mono" style="color:var(--pg-acc);font-size:12px">$</span>` +
-      `<input class="pg-in" type="text" autocomplete="off" spellcheck="false" placeholder="type help (Tab to complete)"></div>`;
+    const shellEl = make('section', { class: 'pg-glass pg-shell', 'aria-label': 'Developer Terminal' },
+      make('div', { class: 'pg-term-bar' },
+        make('div', { class: 'pg-lights' },
+          make('span', { style: 'background:#ff5f56' }),
+          make('span', { style: 'background:#ffbd2e' }),
+          make('span', { style: 'background:#27c93f' })),
+        make('span', { class: 'pg-mono', style: 'font-size:11px;color:var(--pg-muted)' }, `satyam@${activeBrand} ~ zsh`),
+        make('button', { class: 'pg-x', 'data-act': 'close-shell', 'aria-label': 'Close' }, 'x')),
+      make('div', { class: 'pg-log' }),
+      make('div', { class: 'pg-in-wrap' },
+        make('span', { class: 'pg-mono', style: 'color:var(--pg-acc);font-size:12px' }, '$'),
+        make('input', { class: 'pg-in', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'type help (Tab to complete)' })));
 
     const toastEl = document.createElement('div');
     toastEl.className = 'pg-glass pg-toast';
@@ -167,9 +179,12 @@
     function mountToy(autoReplay = false) {
       stopToyLoops();
       if (activeBrand === 'portfolio') {
-        toyEl.innerHTML = `<div class="pg-head"><span class="pg-title">Live Telemetry + Runner</span><button class="pg-x" data-close>x</button></div>` +
-          `<div class="pg-stat pg-mono">FPS: <b id="pg-fps">60</b> | Uptime: <b id="pg-up">00:00</b> | Nodes: <b>5 apps</b></div>` +
-          `<div class="pg-pills">${['whoami', 'projects', 'stack', 'sudo hire-me'].map((c) => `<button class="pg-pill" data-run="${c}">$ ${c}</button>`).join('')}</div>`;
+        toyEl.replaceChildren(
+          toyHeader('Live Telemetry + Runner'),
+          make('div', { class: 'pg-stat pg-mono' }, 'FPS: ', make('b', { id: 'pg-fps' }, '60'),
+            ' | Uptime: ', make('b', { id: 'pg-up' }, '00:00'), ' | Nodes: ', make('b', {}, '5 apps')),
+          make('div', { class: 'pg-pills' }, ...['whoami', 'projects', 'stack', 'sudo hire-me'].map((c) =>
+            make('button', { class: 'pg-pill', 'data-run': c }, `$ ${c}`))));
         let frames = 0, last = performance.now();
         const loop = (now) => {
           frames++;
@@ -184,12 +199,19 @@
         };
         fpsRaf = requestAnimationFrame(loop);
       } else if (activeBrand === 'wellbeing') {
-        toyEl.innerHTML = `<div class="pg-head"><span class="pg-title">mWh Watt-Budget Proof</span><button class="pg-x" data-close>x</button></div>` +
-          `<div class="pg-row pg-mono"><span>Idle</span><span id="w-v0">1200 mWh</span></div><input class="pg-range" id="w-r0" type="range" min="200" max="2500" value="1200">` +
-          `<div class="pg-row pg-mono"><span>App</span><span id="w-v1">3400 mWh</span></div><input class="pg-range" id="w-r1" type="range" min="500" max="6000" value="3400">` +
-          `<div class="pg-row pg-mono"><span>Display</span><span id="w-v2">1800 mWh</span></div><input class="pg-range" id="w-r2" type="range" min="400" max="4000" value="1800">` +
-          `<div class="pg-bar"><span id="w-b0" style="background:#3e9b6e"></span><span id="w-b1" style="background:#d47452"></span><span id="w-b2" style="background:#3b82f6"></span></div>` +
-          `<div class="pg-stat pg-mono" id="w-out"></div>`;
+        toyEl.replaceChildren(
+          toyHeader('mWh Watt-Budget Proof'),
+          make('div', { class: 'pg-row pg-mono' }, make('span', {}, 'Idle'), make('span', { id: 'w-v0' }, '1200 mWh')),
+          make('input', { class: 'pg-range', id: 'w-r0', type: 'range', min: '200', max: '2500', value: '1200' }),
+          make('div', { class: 'pg-row pg-mono' }, make('span', {}, 'App'), make('span', { id: 'w-v1' }, '3400 mWh')),
+          make('input', { class: 'pg-range', id: 'w-r1', type: 'range', min: '500', max: '6000', value: '3400' }),
+          make('div', { class: 'pg-row pg-mono' }, make('span', {}, 'Display'), make('span', { id: 'w-v2' }, '1800 mWh')),
+          make('input', { class: 'pg-range', id: 'w-r2', type: 'range', min: '400', max: '4000', value: '1800' }),
+          make('div', { class: 'pg-bar' },
+            make('span', { id: 'w-b0', style: 'background:#3e9b6e' }),
+            make('span', { id: 'w-b1', style: 'background:#d47452' }),
+            make('span', { id: 'w-b2', style: 'background:#3b82f6' })),
+          make('div', { class: 'pg-stat pg-mono', id: 'w-out' }));
         const upd = () => {
           const v = [0, 1, 2].map((i) => +toyEl.querySelector('#w-r' + i).value);
           const tot = v[0] + v[1] + v[2];
@@ -209,15 +231,19 @@
           { k: 'USB-IN', iface: 'adb rev', rtt: '0.6 ms', rate: 'Mac -> Phone', spd: '1.15s', col: '#34d399' },
           { k: 'Stock', iface: 'wlan0', rtt: 'clean', rate: 'Restored', spd: '1.8s', col: '#818cf8' }
         ];
-        toyEl.innerHTML = `<div class="pg-head"><span class="pg-title">5-Mode Packet Path</span><button class="pg-x" data-close>x</button></div>` +
-          `<div class="pg-pills">${modes.map((m, i) => `<button class="pg-pill${i === 0 ? ' active' : ''}" data-m="${i}">${m.k}</button>`).join('')}</div>` +
-          `<svg class="pg-svg" viewBox="0 0 320 44" aria-hidden="true"><rect x="4" y="10" width="54" height="24" rx="7" fill="var(--pg-well)" stroke="var(--pg-border)"/>` +
-          `<text x="31" y="26" text-anchor="middle" fill="var(--pg-ink)" font-size="10" font-family="monospace">MAC</text>` +
-          `<line x1="62" y1="22" x2="258" y2="22" stroke="var(--pg-border)" stroke-dasharray="4 4"/>` +
-          `<circle class="pg-hop" id="ml-d1" cx="62" cy="22" r="4" fill="#f04a2e"/><circle class="pg-hop" id="ml-d2" cx="62" cy="22" r="3" fill="#f04a2e" style="animation-delay:0.35s"/>` +
-          `<rect x="262" y="10" width="54" height="24" rx="7" fill="var(--pg-well)" stroke="var(--pg-border)"/>` +
-          `<text x="289" y="26" text-anchor="middle" fill="var(--pg-ink)" font-size="10" font-family="monospace">PHONE</text></svg>` +
-          `<div class="pg-stat pg-mono" id="ml-out"></div>`;
+        toyEl.replaceChildren(
+          toyHeader('5-Mode Packet Path'),
+          make('div', { class: 'pg-pills' }, ...modes.map((m, i) =>
+            make('button', { class: `pg-pill${i === 0 ? ' active' : ''}`, 'data-m': i }, m.k))),
+          makeSvg('svg', { class: 'pg-svg', viewBox: '0 0 320 44', 'aria-hidden': 'true' },
+            makeSvg('rect', { x: '4', y: '10', width: '54', height: '24', rx: '7', fill: 'var(--pg-well)', stroke: 'var(--pg-border)' }),
+            makeSvg('text', { x: '31', y: '26', 'text-anchor': 'middle', fill: 'var(--pg-ink)', 'font-size': '10', 'font-family': 'monospace' }, 'MAC'),
+            makeSvg('line', { x1: '62', y1: '22', x2: '258', y2: '22', stroke: 'var(--pg-border)', 'stroke-dasharray': '4 4' }),
+            makeSvg('circle', { class: 'pg-hop', id: 'ml-d1', cx: '62', cy: '22', r: '4', fill: '#f04a2e' }),
+            makeSvg('circle', { class: 'pg-hop', id: 'ml-d2', cx: '62', cy: '22', r: '3', fill: '#f04a2e', style: 'animation-delay:0.35s' }),
+            makeSvg('rect', { x: '262', y: '10', width: '54', height: '24', rx: '7', fill: 'var(--pg-well)', stroke: 'var(--pg-border)' }),
+            makeSvg('text', { x: '289', y: '26', 'text-anchor': 'middle', fill: 'var(--pg-ink)', 'font-size': '10', 'font-family': 'monospace' }, 'PHONE')),
+          make('div', { class: 'pg-stat pg-mono', id: 'ml-out' }));
         const sel = (idx) => {
           const m = modes[idx];
           toyEl.querySelectorAll('[data-m]').forEach((b, i) => b.classList.toggle('active', i === idx));
@@ -234,9 +260,12 @@
           { t: '3. HKDF', d: 'HKDF-SHA256 expands directional TX/RX session keys' },
           { t: '4. AES-GCM', d: 'AES-256-GCM active (96-bit nonce, 128-bit auth tag)' }
         ];
-        toyEl.innerHTML = `<div class="pg-head"><span class="pg-title">SecureChannel v2 Handshake</span><button class="pg-x" data-close>x</button></div>` +
-          `<div class="pg-pills">${steps.map((s, i) => `<button class="pg-pill" data-s="${i}">${s.t}</button>`).join('')}<button class="pg-pill" id="pl-rep">Replay</button></div>` +
-          `<div class="pg-stat pg-mono" id="pl-out"></div>`;
+        toyEl.replaceChildren(
+          toyHeader('SecureChannel v2 Handshake'),
+          make('div', { class: 'pg-pills' }, ...steps.map((s, i) =>
+            make('button', { class: 'pg-pill', 'data-s': i }, s.t)),
+            make('button', { class: 'pg-pill', id: 'pl-rep' }, 'Replay')),
+          make('div', { class: 'pg-stat pg-mono', id: 'pl-out' }));
         const show = (i) => {
           toyEl.querySelectorAll('[data-s]').forEach((b, idx) => b.classList.toggle('active', idx <= i));
           toyEl.querySelector('#pl-out').textContent = `[Step ${i + 1}/4] ${steps[i].d}`;
@@ -250,11 +279,15 @@
         autoReplay ? replay() : show(3);
       } else {
         const items = [['~/Library/Caches', 12.4], ['Ollama Blobs', 18.6], ['Xcode DerivedData', 14.2]];
-        toyEl.innerHTML = `<div class="pg-head"><span class="pg-title">Dry-Run Cache Reclaimer</span><button class="pg-x" data-close>x</button></div>` +
-          items.map(([n, max], i) => `<div class="pg-row pg-mono"><span>${n}</span><span id="tr-v${i}">${(max * 0.6).toFixed(1)} GiB</span></div>` +
-            `<input class="pg-range" id="tr-r${i}" type="range" min="0" max="${max}" step="0.2" value="${(max * 0.6).toFixed(1)}">`).join('') +
-          `<div class="pg-row" style="margin-top:8px"><div class="pg-stat pg-mono" style="flex:1">Saved: <b id="tr-sum">0.0 GiB</b> (dry-run)</div>` +
-          `<button class="pg-pill active" id="tr-go">Scan</button></div>`;
+        toyEl.replaceChildren(
+          toyHeader('Dry-Run Cache Reclaimer'),
+          ...items.flatMap(([n, max], i) => [
+            make('div', { class: 'pg-row pg-mono' }, make('span', {}, n), make('span', { id: `tr-v${i}` }, `${(max * 0.6).toFixed(1)} GiB`)),
+            make('input', { class: 'pg-range', id: `tr-r${i}`, type: 'range', min: '0', max, step: '0.2', value: (max * 0.6).toFixed(1) })
+          ]),
+          make('div', { class: 'pg-row', style: 'margin-top:8px' },
+            make('div', { class: 'pg-stat pg-mono', style: 'flex:1' }, 'Saved: ', make('b', { id: 'tr-sum' }, '0.0 GiB'), ' (dry-run)'),
+            make('button', { class: 'pg-pill active', id: 'tr-go' }, 'Scan')));
         const calc = () => {
           let tot = 0;
           items.forEach((_, i) => { const v = +toyEl.querySelector('#tr-r' + i).value; tot += v; toyEl.querySelector('#tr-v' + i).textContent = `${v.toFixed(1)} GiB`; });
