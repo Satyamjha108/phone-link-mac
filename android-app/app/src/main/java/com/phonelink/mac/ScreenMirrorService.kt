@@ -67,6 +67,7 @@ class ScreenMirrorService : Service() {
     private var audioRecord: AudioRecord? = null
     private var didMuteMusic = false
     private val running = AtomicBoolean(false)
+    private val isForeground = AtomicBoolean(false)
     private val sessionGen = java.util.concurrent.atomic.AtomicInteger(0)
     private var lastFrameTimeMs = 0L
 
@@ -120,6 +121,7 @@ class ScreenMirrorService : Service() {
     }
 
     private fun promoteToForeground(statusText: String): Boolean {
+        if (isForeground.get()) return true
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Phone Link Screen & Audio")
             .setContentText(statusText)
@@ -136,6 +138,7 @@ class ScreenMirrorService : Service() {
 
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notif, fgsType)
+            isForeground.set(true)
             true
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException calling startForeground(MEDIA_PROJECTION)", e)
@@ -154,6 +157,7 @@ class ScreenMirrorService : Service() {
 
     private fun stopForegroundAndSelf(startId: Int? = null) {
         releaseCaptureResources()
+        isForeground.set(false)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (startId != null) stopSelf(startId) else stopSelf()
     }
@@ -488,6 +492,7 @@ class ScreenMirrorService : Service() {
 
     override fun onDestroy() {
         running.set(false)
+        isForeground.set(false)
         if (activeInstance === this) activeInstance = null
         if (didMuteMusic) {
             runCatching {
