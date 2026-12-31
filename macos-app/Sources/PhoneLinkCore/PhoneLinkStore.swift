@@ -53,6 +53,7 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var isAudioBridgeActive: Bool = false
     @Published public var isMicMuted: Bool = false
     @Published public var isEncryptedV2: Bool = false
+    @Published public var transportLabel: String = "Listening (TCP 48721)"
     @Published public var latestScreenImage: NSImage?
     @Published public var isScreenMirrorActive: Bool = false
     @Published public var explorerPath: String = ""
@@ -66,6 +67,8 @@ public final class PhoneLinkStore: ObservableObject {
     @Published public var isExperimentalHfpEnabled: Bool = false
     @Published public var hfpStatusText: String = "Off (opt-in experimental)"
     @Published public var hfpCallState: HfpCallState = .idle
+    @Published public var isWireGuardUp: Bool = false
+    @Published public var isWireGuardBusy: Bool = false
 
     private let server = PhoneLinkServer()
     private let hfpServer = HfpHandsFreeServer()
@@ -571,6 +574,10 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
         Task { @MainActor in self.isEncryptedV2 = false }
     }
 
+    nonisolated public func serverDidUpdateTransport(_ label: String) {
+        Task { @MainActor in self.transportLabel = label }
+    }
+
     nonisolated public func serverDidPair(deviceName: String, deviceId: String, sessionToken: String, peerHost: String?) {
         Task { @MainActor in
             self.deviceName = deviceName
@@ -581,10 +588,11 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
             self.audioBridge.setAllowedPeerIP(peerHost)
             self.refreshBluetoothStatus()
             self.startCallAudioBridge(includeMicrophone: false)
-            self.refreshSmsInbox()
-            self.syncContacts()
-            self.syncPhotos()
-            self.browsePhoneFiles(path: "")
+            // Android auto-pushes SMS/contacts/photos on pair_ack; request File Explorer once settled.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                self?.browsePhoneFiles(path: "")
+            }
         }
     }
 
@@ -595,6 +603,7 @@ extension PhoneLinkStore: PhoneLinkServerDelegate {
     nonisolated public func serverDidDisconnect() {
         Task { @MainActor in
             self.connectionState = .listening
+            self.transportLabel = "Listening (TCP 48721)"
             self.hasPeerIP = false
             self.fileServer.setPeerHost(nil)
             self.screenMirrorServer.setAllowedPeerIP(nil)
@@ -661,6 +670,49 @@ extension PhoneLinkStore {
     public func hfpAnswerCall() { hfpServer.answerCall() }
     public func hfpHangUpCall() { hfpServer.hangUpCall() }
     public func hfpDial(_ number: String) { hfpServer.dial(number: number) }
+
+    public func refreshWireGuardStatus() {
+        Task.detached {
+            let p = Process()
+            let pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/sbin/ifconfig")
+            p.standardOutput = pipe
+            p.standardError = pipe
+            try? p.run()
+            p.waitUntilExit()
+            let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let up = out.contains("10.77.77.")
+            await MainActor.run {
+                self.isWireGuardUp = up
+            }
+        }
+    }
+
+    public func toggleWireGuard() {
+        guard !isWireGuardBusy else { return }
+        let confPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Downloads/phonelink-mac.conf").path
+        guard FileManager.default.fileExists(atPath: confPath) else {
+            transportLabel = "Missing ~/Downloads/phonelink-mac.conf"
+            return
+        }
+        let action = isWireGuardUp ? "down" : "up"
+        isWireGuardBusy = true
+        Task.detached {
+            let escaped = confPath.replacingOccurrences(of: "\"", with: "\\\"")
+            let cmd = "/opt/homebrew/bin/wg-quick \(action) \"\(escaped)\""
+            let appleScript = "do shell script \"\(cmd.replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", appleScript]
+            try? p.run()
+            p.waitUntilExit()
+            await MainActor.run {
+                self.isWireGuardBusy = false
+                self.refreshWireGuardStatus()
+            }
+        }
+    }
 }
 
 extension PhoneLinkStore: HfpHandsFreeDelegate {

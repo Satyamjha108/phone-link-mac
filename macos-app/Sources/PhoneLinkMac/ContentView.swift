@@ -386,6 +386,29 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
 
             VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    store.toggleWireGuard()
+                } label: {
+                    HStack(spacing: 7) {
+                        Circle()
+                            .fill(store.isWireGuardUp ? PhoneLinkPalette.sage : PhoneLinkPalette.textTertiary)
+                            .frame(width: 6.5, height: 6.5)
+                        Text(store.isWireGuardBusy ? "Switching…" : (store.isWireGuardUp ? "5G Tunnel On" : "5G Tunnel Off"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(PhoneLinkPalette.textPrimary)
+                        Spacer()
+                        Text("WG")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(PhoneLinkPalette.textTertiary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5.5)
+                    .phoneLinkGlassCard(cornerRadius: 8, tint: store.isWireGuardUp ? PhoneLinkPalette.sage : nil)
+                }
+                .buttonStyle(PhoneLinkButtonStyle(prominent: false))
+                .disabled(store.isWireGuardBusy)
+                .onAppear { store.refreshWireGuardStatus() }
+
                 Toggle(isOn: $store.privacyHidePreviews) {
                     Label("Privacy Lock", systemImage: store.privacyHidePreviews ? "eye.slash" : "eye")
                         .font(.system(size: 11.5))

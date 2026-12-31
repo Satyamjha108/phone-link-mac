@@ -101,6 +101,31 @@ struct MenuBarView: View {
                 .buttonStyle(PhoneLinkButtonStyle(prominent: false))
             }
 
+            Button {
+                store.toggleWireGuard()
+            } label: {
+                HStack(spacing: 7) {
+                    ZStack {
+                        Circle().fill((store.isWireGuardUp ? PhoneLinkPalette.sage : PhoneLinkPalette.textTertiary).opacity(0.30)).frame(width: 10, height: 10)
+                        Circle().fill(store.isWireGuardUp ? PhoneLinkPalette.sage : PhoneLinkPalette.textTertiary).frame(width: 5.5, height: 5.5)
+                    }
+                    Text(store.isWireGuardBusy ? "Switching WireGuard…" : (store.isWireGuardUp ? "Azure 5G Tunnel: On" : "Azure 5G Tunnel: Off"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PhoneLinkPalette.textPrimary)
+                    Spacer()
+                    Text("10.77.77.2")
+                        .font(.system(size: 10, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(PhoneLinkPalette.textTertiary)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5.5)
+                .phoneLinkGlassCard(cornerRadius: 8, tint: store.isWireGuardUp ? PhoneLinkPalette.sage : nil)
+            }
+            .buttonStyle(PhoneLinkButtonStyle(prominent: false))
+            .disabled(store.isWireGuardBusy)
+            .onAppear { store.refreshWireGuardStatus() }
+
             if let call = store.activeCall {
                 HStack(spacing: 7) {
                     PhoneLinkJewelIcon(symbol: "phone.fill", topColor: PhoneLinkPalette.emeraldTop, bottomColor: PhoneLinkPalette.emeraldBottom, size: 20)
