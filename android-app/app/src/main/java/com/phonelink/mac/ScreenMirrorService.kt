@@ -347,22 +347,50 @@ class ScreenMirrorService : Service() {
             return true
         }
 
+        val targetHost = PhoneLinkClient.currentHost.ifEmpty { host }
+        val reader = createReader(initW, initH)
+        imageReader = reader
+
+        // Create the VirtualDisplay IMMEDIATELY after registerCallback so Android 14–17
+        // never stops an idle MediaProjection token while TCP connects over 5G/WireGuard.
+        try {
+            virtualDisplay = projection.createVirtualDisplay(
+                "PhoneLinkMirror",
+                initW,
+                initH,
+                currentDensity,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                bgHandler
+            )
+        } catch (se: SecurityException) {
+            Log.e(TAG, "SecurityException creating VirtualDisplay", se)
+            PhoneLinkClient.onStatusChanged?.invoke("Screen permission expired: tap Share Screen again")
+            return false
+        } catch (e: Exception) {
+            Log.e(TAG, "Error creating VirtualDisplay", e)
+            PhoneLinkClient.onStatusChanged?.invoke("Screen mirror failed: ${e.message}")
+            return false
+        }
+
         Thread {
             try {
-                val connectedTcp = if (host.isNotEmpty()) {
+                val connectedTcp = if (targetHost.isNotEmpty()) {
                     runCatching {
                         val sock = Socket()
                         sock.tcpNoDelay = true
                         if (lowLatency5gMode) {
-                            // Smaller send buffer prevents TCP bufferbloat lag spikes on 5G handoffs.
                             sock.sendBufferSize = 32768
                         }
-                        sock.connect(InetSocketAddress(host, MIRROR_PORT), 2200)
+                        sock.connect(InetSocketAddress(targetHost, MIRROR_PORT), 4500)
                         socket = sock
                         val bufBytes = if (lowLatency5gMode) 32768 else 65536
                         outStream = DataOutputStream(BufferedOutputStream(sock.getOutputStream(), bufBytes))
                         mirrorChannel = PhoneLinkClient.sessionKeys?.mirror?.let { SecureChannelV2(it, isServer = false) }
                         true
+                    }.onFailure { err ->
+                        Log.w(TAG, "Mirror TCP $targetHost:$MIRROR_PORT failed: ${err.message}")
                     }.getOrDefault(false)
                 } else {
                     false
@@ -381,25 +409,12 @@ class ScreenMirrorService : Service() {
                     useBluetoothMirror = false
                 }
 
-                val reader = createReader(initW, initH)
-                imageReader = reader
-
-                virtualDisplay = projection.createVirtualDisplay(
-                    "PhoneLinkMirror",
-                    initW,
-                    initH,
-                    currentDensity,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    reader.surface,
-                    null,
-                    bgHandler
-                )
                 PhoneLinkClient.onStatusChanged?.invoke(
-                    if (useBluetoothMirror) "Screen mirroring via Bluetooth" else "Screen & audio -> $host"
+                    if (useBluetoothMirror) "Screen mirroring via Bluetooth" else "Screen & audio -> $targetHost"
                 )
 
                 if (!useBluetoothMirror && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startInternalAudioStream(projection, host)
+                    startInternalAudioStream(projection, targetHost)
                 }
             } catch (se: SecurityException) {
                 PhoneLinkClient.onStatusChanged?.invoke("Screen permission expired: tap Share Screen again")
