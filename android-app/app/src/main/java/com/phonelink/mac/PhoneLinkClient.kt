@@ -252,7 +252,7 @@ object PhoneLinkClient {
             if (b == -1) return if (baos.size() > 0) baos.toString("UTF-8") else null
             if (b == '\n'.code) return baos.toString("UTF-8")
             if (b != '\r'.code) baos.write(b)
-            if (baos.size() > 1_048_576) return null
+            if (baos.size() > 16 * 1024 * 1024) return null
         }
     }
 
@@ -323,12 +323,19 @@ object PhoneLinkClient {
                     val encTag = if (controlChannel != null) " (AES-256-GCM)" else ""
                     notifyStatus("Connected to $macName$encTag")
                     sendExecutor.execute {
-                        val sms = SmsRepository.readRecentSms(context, 200)
+                        val isBle = BleGattTransport.isConnected()
+                        val sms = SmsRepository.readRecentSms(context, if (isBle) 30 else 200)
                         if (sms.isNotEmpty()) sendRaw(Protocol.smsHistory(sms))
-                        val contacts = ContactsAndPhotosRepo.readContacts(context, 500)
+                        val contacts = ContactsAndPhotosRepo.readContacts(context, if (isBle) 80 else 500)
                         if (contacts.isNotEmpty()) sendRaw(Protocol.contactsSync(contacts))
-                        val photos = ContactsAndPhotosRepo.readRecentPhotos(context, 36)
-                        if (photos.isNotEmpty()) sendRaw(Protocol.photosList(photos))
+                        if (!isBle) {
+                            val photos = ContactsAndPhotosRepo.readRecentPhotos(context, 36, compactForBle = false)
+                            if (photos.isNotEmpty()) sendRaw(Protocol.photosList(photos))
+                        } else {
+                            // Keep BLE control lane responsive; send a compact preview batch.
+                            val photos = ContactsAndPhotosRepo.readRecentPhotos(context, 6, compactForBle = true)
+                            if (photos.isNotEmpty()) sendRaw(Protocol.photosList(photos))
+                        }
                     }
                 } else {
                     connected.set(false)
@@ -352,7 +359,12 @@ object PhoneLinkClient {
             "request_photos" -> {
                 val limit = payload.optInt("limit", 36)
                 sendExecutor.execute {
-                    val photos = ContactsAndPhotosRepo.readRecentPhotos(context, limit)
+                    val isBle = BleGattTransport.isConnected()
+                    val photos = ContactsAndPhotosRepo.readRecentPhotos(
+                        context,
+                        if (isBle) minOf(limit, 8) else limit,
+                        compactForBle = isBle
+                    )
                     sendRaw(Protocol.photosList(photos))
                 }
             }
@@ -446,10 +458,14 @@ object PhoneLinkClient {
             }
             "list_files" -> {
                 val path = payload.optString("path", "")
-                sendExecutor.execute {
-                    val listing = FileExplorerRepo.listDirectory(path)
+                // Run on its own thread so File Explorer never stalls behind bulk photo/SMS sync.
+                Thread {
+                    val isBle = BleGattTransport.isConnected()
+                    val listing = FileExplorerRepo.listDirectory(path, maxEntries = if (isBle) 60 else 300)
+                    val count = listing.optJSONArray("entries")?.length() ?: 0
+                    Log.i(TAG, "list_files '$path' -> $count entries (ble=$isBle)")
                     sendRaw(Protocol.filesList(listing))
-                }
+                }.start()
             }
             "download_file" -> {
                 val path = payload.optString("path", "")

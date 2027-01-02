@@ -21,6 +21,7 @@ class BootReceiver : BroadcastReceiver() {
 
         val serviceIntent = Intent(context, PhoneLinkForegroundService::class.java).apply {
             putExtra(PhoneLinkForegroundService.EXTRA_HOST, prefs.getString("last_host", "").orEmpty())
+            putExtra(PhoneLinkForegroundService.EXTRA_REMOTE_HOST, prefs.getString("remote_host", "").orEmpty())
             putExtra(PhoneLinkForegroundService.EXTRA_PORT, prefs.getInt("last_port", 48721))
             putExtra(PhoneLinkForegroundService.EXTRA_PIN, "")
         }

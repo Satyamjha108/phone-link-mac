@@ -121,7 +121,11 @@ class ScreenMirrorService : Service() {
     }
 
     private fun promoteToForeground(statusText: String): Boolean {
+        // onCreate() already establishes the mediaProjection FGS type before capture.
+        // Reissuing startForeground() here can make Android 17 observe a type-less
+        // foreground-service transition and stop the active MediaProjection.
         if (isForeground.get()) return true
+
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Phone Link Screen & Audio")
             .setContentText(statusText)
@@ -292,6 +296,10 @@ class ScreenMirrorService : Service() {
     }
 
     private fun startMirroring(resultCode: Int, data: Intent, host: String, audioOnly: Boolean): Boolean {
+        // Increment session generation BEFORE stopping old resources so any stale
+        // MediaProjection.Callback.onStop() from the previous session is ignored.
+        val myGen = sessionGen.incrementAndGet()
+
         // 1. Release any prior capture session FIRST so it cannot tear down
         //    the newly-promoted FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION state.
         releaseCaptureResources()
@@ -303,7 +311,6 @@ class ScreenMirrorService : Service() {
             return false
         }
 
-        val myGen = sessionGen.incrementAndGet()
         running.set(true)
         val (initW, initH) = computeTargetDimensions()
         currentTargetW = initW

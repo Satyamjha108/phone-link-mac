@@ -12,11 +12,13 @@ public protocol PhoneLinkServerDelegate: AnyObject, Sendable {
     func serverDidReceiveMessage(_ message: IncomingWireMessage)
     func serverDidEstablishSecureSession(_ keys: SecureSessionKeys)
     func serverDidClearSecureSession()
+    func serverDidUpdateTransport(_ label: String)
 }
 
 public extension PhoneLinkServerDelegate {
     func serverDidEstablishSecureSession(_ keys: SecureSessionKeys) {}
     func serverDidClearSecureSession() {}
+    func serverDidUpdateTransport(_ label: String) {}
 }
 
 public final class PhoneLinkServer: @unchecked Sendable {
@@ -40,7 +42,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private let defaultsKey = "com.phonelink.mac.trustedTokens"
     private var failedPinAttempts = 0
     private var pinLockoutUntil: Date?
-    private static let maxReceiveBufferBytes = 1_048_576
+    private static let maxReceiveBufferBytes = 16 * 1024 * 1024
     private static let maxFailedPinAttempts = 5
     private static let pinLockoutSeconds: TimeInterval = 30
 
@@ -234,7 +236,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
     private func send<T: Codable & Sendable>(_ envelope: WireEnvelope<T>) {
         queue.async {
             guard self.isAuthenticated else { return }
-            if let conn = self.activeConnection {
+            if let conn = self.activeConnection, conn.state == .ready {
                 self.sendRaw(envelope, on: conn)
             } else if self.isBluetoothActive {
                 if let data = try? WireCodec.encodeLine(envelope) {
@@ -405,6 +407,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
                 if let pendingChannel {
                     controlChannel = pendingChannel
                     isSecureSessionActive = true
+                    delegate?.serverDidUpdateTransport("Wi-Fi · AES-256-GCM")
+                } else {
+                    delegate?.serverDidUpdateTransport("Wi-Fi Port \(Self.defaultPort)")
                 }
                 var peerIP: String?
                 if case .hostPort(let host, _) = connection.endpoint {
@@ -511,6 +516,7 @@ extension PhoneLinkServer: BluetoothServerDelegate {
     public func bluetoothDidConnect(deviceName: String) {
         queue.async {
             self.isBluetoothActive = true
+            self.delegate?.serverDidUpdateTransport("Bluetooth RFCOMM")
         }
     }
 
@@ -539,6 +545,7 @@ extension PhoneLinkServer: BleGattServerDelegate {
     public func bleDidConnect(deviceName: String) {
         queue.async {
             self.isBleActive = true
+            self.delegate?.serverDidUpdateTransport("Bluetooth LE (GATT)")
         }
     }
 

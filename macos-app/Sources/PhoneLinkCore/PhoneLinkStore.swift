@@ -647,9 +647,8 @@ extension PhoneLinkStore: ScreenMirrorDelegate {
     nonisolated public func screenMirrorDidDisconnect() {
         Task { @MainActor in
             self.isScreenMirrorActive = false
-            if self.activeCall == nil {
-                self.stopCallAudioBridge()
-            }
+            // The audio bridge belongs to the paired-phone session, not the mirror
+            // socket; keep its listener available for retries and call audio.
         }
     }
 }
@@ -699,14 +698,26 @@ extension PhoneLinkStore {
         let action = isWireGuardUp ? "down" : "up"
         isWireGuardBusy = true
         Task.detached {
-            let escaped = confPath.replacingOccurrences(of: "\"", with: "\\\"")
-            let cmd = "/opt/homebrew/bin/wg-quick \(action) \"\(escaped)\""
-            let appleScript = "do shell script \"\(cmd.replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            p.arguments = ["-e", appleScript]
-            try? p.run()
-            p.waitUntilExit()
+            let escapedPath = confPath.replacingOccurrences(of: "\"", with: "\\\"")
+            let fullCommand = "/usr/bin/env PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin /opt/homebrew/bin/wg-quick \(action) \"\(escapedPath)\""
+
+            // Try passwordless sudo -n first
+            let sudoProcess = Process()
+            sudoProcess.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+            sudoProcess.arguments = ["-n"] + fullCommand.split(separator: " ").map(String.init)
+            try? sudoProcess.run()
+            sudoProcess.waitUntilExit()
+
+            if sudoProcess.terminationStatus != 0 {
+                // Fall back to osascript with administrator privileges
+                let appleScript = "do shell script \"\(fullCommand.replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
+                let osascriptProcess = Process()
+                osascriptProcess.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                osascriptProcess.arguments = ["-e", appleScript]
+                try? osascriptProcess.run()
+                osascriptProcess.waitUntilExit()
+            }
+
             await MainActor.run {
                 self.isWireGuardBusy = false
                 self.refreshWireGuardStatus()

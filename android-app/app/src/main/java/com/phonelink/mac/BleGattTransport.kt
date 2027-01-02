@@ -40,6 +40,7 @@ object BleGattTransport {
     private val connected = AtomicBoolean(false)
     private var negotiatedMtu = 180
     private val writeSemaphore = Semaphore(1)
+    private val sendLock = Any()
 
     fun isConnected(): Boolean = connected.get()
 
@@ -126,7 +127,7 @@ object BleGattTransport {
 
             override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
-                    negotiatedMtu = (mtu - 3).coerceIn(20, 500)
+                    negotiatedMtu = (mtu - 3).coerceIn(20, 240)
                 }
                 gatt.discoverServices()
             }
@@ -228,30 +229,49 @@ object BleGattTransport {
 
     @SuppressLint("MissingPermission")
     fun sendLine(json: String) {
-        val gatt = activeGatt ?: return
-        val rx = rxChar ?: return
-        if (!connected.get()) return
+        synchronized(sendLock) {
+            val gatt = activeGatt ?: return
+            val rx = rxChar ?: return
+            if (!connected.get()) return
 
-        val bytes = (json + "\n").toByteArray(Charsets.UTF_8)
-        var offset = 0
-        while (offset < bytes.size && connected.get()) {
-            val end = (offset + negotiatedMtu).coerceAtMost(bytes.size)
-            val chunk = bytes.copyOfRange(offset, end)
-            if (!writeSemaphore.tryAcquire(2, TimeUnit.SECONDS)) break
-            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeCharacteristic(rx, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
-            } else {
-                @Suppress("DEPRECATION")
-                rx.value = chunk
-                rx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                @Suppress("DEPRECATION")
-                gatt.writeCharacteristic(rx)
+            val bytes = (json + "\n").toByteArray(Charsets.UTF_8)
+            var offset = 0
+            var failed = false
+            while (offset < bytes.size && connected.get()) {
+                val end = (offset + negotiatedMtu).coerceAtMost(bytes.size)
+                val chunk = bytes.copyOfRange(offset, end)
+                if (!writeSemaphore.tryAcquire(4, TimeUnit.SECONDS)) {
+                    Log.w(TAG, "BLE write semaphore timeout at $offset/${bytes.size}")
+                    failed = true
+                    break
+                }
+                val ok = writeChunkCompat(gatt, rx, chunk)
+                if (!ok) {
+                    writeSemaphore.release()
+                    failed = true
+                    break
+                }
+                offset = end
             }
-            if (!ok) {
-                writeSemaphore.release()
-                break
+            if (failed && connected.get() && writeSemaphore.tryAcquire(1, TimeUnit.SECONDS)) {
+                // Flush newline so the Mac receiver discards the partial JSON line instead of poisoning future messages.
+                if (!writeChunkCompat(gatt, rx, byteArrayOf('\n'.code.toByte()))) {
+                    writeSemaphore.release()
+                }
             }
-            offset = end
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeChunkCompat(gatt: BluetoothGatt, rx: BluetoothGattCharacteristic, chunk: ByteArray): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(rx, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            rx.value = chunk
+            rx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(rx)
         }
     }
 

@@ -46,7 +46,7 @@ object ContactsAndPhotosRepo {
         return result
     }
 
-    fun readRecentPhotos(context: Context, limit: Int = 36): List<JSONObject> {
+    fun readRecentPhotos(context: Context, limit: Int = 36, compactForBle: Boolean = false): List<JSONObject> {
         val list = mutableListOf<JSONObject>()
         try {
             context.contentResolver.query(
@@ -67,7 +67,7 @@ object ContactsAndPhotosRepo {
                     val id = c.getLong(idIdx)
                     val name = c.getString(nameIdx) ?: "photo_$id.jpg"
                     val dateMs = c.getLong(dateIdx) * 1000L
-                    val thumbB64 = loadThumbnailBase64(context, id) ?: continue
+                    val thumbB64 = loadThumbnailBase64(context, id, compactForBle) ?: continue
                     list.add(JSONObject().apply {
                         put("id", id.toString())
                         put("display_name", name)
@@ -81,18 +81,20 @@ object ContactsAndPhotosRepo {
         return list
     }
 
-    private fun loadThumbnailBase64(context: Context, id: Long): String? {
+    private fun loadThumbnailBase64(context: Context, id: Long, compactForBle: Boolean = false): String? {
         return runCatching {
             val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            val size = if (compactForBle) 112 else 240
+            val quality = if (compactForBle) 48 else 70
             val bmp: Bitmap? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                context.contentResolver.loadThumbnail(uri, android.util.Size(240, 240), null)
+                context.contentResolver.loadThumbnail(uri, android.util.Size(size, size), null)
             } else {
                 @Suppress("DEPRECATION")
                 MediaStore.Images.Thumbnails.getThumbnail(context.contentResolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null)
             }
             bmp?.let {
                 val out = ByteArrayOutputStream()
-                it.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                it.compress(Bitmap.CompressFormat.JPEG, quality, out)
                 it.recycle()
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             }

@@ -167,7 +167,8 @@ object FileTransferClient {
     }
 
     private fun sendBytesOverBluetooth(fileName: String, bytes: ByteArray, onDone: (String) -> Unit) {
-        val chunkSize = 24 * 1024
+        val isBle = BleGattTransport.isConnected()
+        val chunkSize = if (isBle) 4 * 1024 else 24 * 1024
         val total = maxOf(1, (bytes.size + chunkSize - 1) / chunkSize)
         val tid = UUID.randomUUID().toString()
         for (idx in 0 until total) {
@@ -178,7 +179,7 @@ object FileTransferClient {
             PhoneLinkClient.sendJsonLine(
                 Protocol.btFileChunk(tid, fileName, bytes.size.toLong(), idx, total, b64)
             )
-            Thread.sleep(15)
+            Thread.sleep(if (isBle) 40 else 15)
         }
         onDone("Sent $fileName via Bluetooth")
     }

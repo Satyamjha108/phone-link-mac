@@ -50,7 +50,7 @@ public final class BleGattServer: NSObject, @unchecked Sendable {
     public func sendLine(_ data: Data) {
         queue.async { [weak self] in
             guard let self, let tx = self.txCharacteristic, !self.subscribedCentrals.isEmpty else { return }
-            let mtu = self.subscribedCentrals.map { max(20, $0.maximumUpdateValueLength) }.min() ?? 180
+            let mtu = self.subscribedCentrals.map { max(20, min($0.maximumUpdateValueLength, 240)) }.min() ?? 180
             var offset = 0
             while offset < data.count {
                 let end = min(offset + mtu, data.count)
@@ -147,8 +147,12 @@ extension BleGattServer: CBPeripheralManagerDelegate {
     }
 
     public func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        guard let first = requests.first else { return }
         for req in requests {
             if let data = req.value, !data.isEmpty {
+                if receiveBuffer.count + data.count > 4 * 1024 * 1024 {
+                    receiveBuffer.removeAll()
+                }
                 receiveBuffer.append(data)
                 while let nl = receiveBuffer.firstRange(of: Data([0x0A])) {
                     let line = receiveBuffer.subdata(in: 0..<nl.lowerBound)
@@ -158,9 +162,10 @@ extension BleGattServer: CBPeripheralManagerDelegate {
                     }
                 }
             }
-            if req.characteristic.properties.contains(.write) {
-                peripheral.respond(to: req, withResult: .success)
-            }
+        }
+        // CoreBluetooth expects a single response per didReceiveWrite batch.
+        if first.characteristic.properties.contains(.write) {
+            peripheral.respond(to: first, withResult: .success)
         }
     }
 
