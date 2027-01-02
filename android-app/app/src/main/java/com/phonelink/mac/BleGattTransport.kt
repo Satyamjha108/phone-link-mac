@@ -68,6 +68,11 @@ object BleGattTransport {
         val mgr = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter: BluetoothAdapter? = mgr?.adapter
         if (adapter == null || !adapter.isEnabled) {
+            // Check for WireGuard / Azure tunnel reachable host before asking for Bluetooth
+            if (PhoneLinkClient.currentHost.contains("10.77.77.")) {
+                Log.i(TAG, "WireGuard/Azure tunnel host found, skipping Bluetooth-on requirement.")
+                return false
+            }
             onStatus("Turn on Bluetooth on your phone")
             return false
         }
