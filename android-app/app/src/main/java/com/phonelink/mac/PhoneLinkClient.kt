@@ -10,6 +10,8 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -29,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.security.KeyPair
 import java.util.UUID
@@ -71,6 +74,30 @@ object PhoneLinkClient {
 
     fun isConnected(): Boolean = connected.get()
 
+    fun isWireGuardHost(host: String?): Boolean = host?.trim()?.startsWith("10.77.77.") == true
+
+    /** True when a VPN / WireGuard / tunnel interface is active on the phone. */
+    fun isTunnelActive(context: Context): Boolean {
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null) {
+                for (network in cm.allNetworks) {
+                    val caps = cm.getNetworkCapabilities(network) ?: continue
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true
+                }
+            }
+        }
+        return runCatching {
+            NetworkInterface.getNetworkInterfaces()?.toList()?.any { ni ->
+                ni.isUp && (ni.name.startsWith("tun") || ni.name.startsWith("wg") ||
+                    ni.name.startsWith("utun") || ni.name.startsWith("ppp"))
+            } == true
+        }.getOrDefault(false)
+    }
+
+    fun isWireGuardOrTunnelActive(context: Context, vararg hosts: String?): Boolean =
+        hosts.any { isWireGuardHost(it) } || isWireGuardHost(currentHost) || isTunnelActive(context)
+
     fun notifyExternalStatus(msg: String) = notifyStatus(msg)
 
     fun connect(context: Context, host: String, port: Int, pin: String, remoteHost: String = "") {
@@ -98,7 +125,12 @@ object PhoneLinkClient {
                 val targetPort = MacDiscovery.lastPort?.takeIf { it > 0 } ?: port
 
                 // Ordered candidates: live Bonjour LAN IP -> saved Wi-Fi IP -> 5G / WireGuard Peer IP
+                // When WireGuard/VPN is active, prefer the 10.77.77.x tunnel peer first.
+                val tunnelActive = isWireGuardOrTunnelActive(appContext, host, effectiveRemoteHost)
                 val candidates = linkedSetOf<Pair<String, Boolean>>()
+                if (tunnelActive && effectiveRemoteHost.isNotEmpty()) {
+                    candidates.add(effectiveRemoteHost to true)
+                }
                 discoveredHost?.let { candidates.add(it to false) }
                 if (host.isNotEmpty()) candidates.add(host to false)
                 if (effectiveRemoteHost.isNotEmpty()) candidates.add(effectiveRemoteHost to true)
@@ -167,7 +199,10 @@ object PhoneLinkClient {
                 }
 
                 // 2. Automatic Bluetooth LE (GATT) + Classic RFCOMM Fallback
-                if (running.get() && !connectedAny) {
+                // Skip Bluetooth entirely when a WireGuard/VPN tunnel is active — retry TCP instead.
+                if (running.get() && !connectedAny && tunnelActive) {
+                    notifyStatus("WireGuard/VPN active — retrying TCP (Bluetooth fallback skipped)")
+                } else if (running.get() && !connectedAny) {
                     notifyStatus("Wi-Fi unavailable — trying Bluetooth LE...")
                     var lastBtMsg: String? = null
                     val bleOk = BleGattTransport.connectAndRun(

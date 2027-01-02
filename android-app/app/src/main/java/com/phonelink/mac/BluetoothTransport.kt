@@ -55,6 +55,10 @@ object BluetoothTransport {
         onStatus: ((String) -> Unit)? = null,
         onConnected: (BufferedReader, BufferedWriter, String) -> Unit
     ): Boolean {
+        if (PhoneLinkClient.isWireGuardOrTunnelActive(context)) {
+            onStatus?.invoke("WireGuard/VPN active — using TCP instead of Bluetooth")
+            return false
+        }
         if (!hasBluetoothPermission(context)) {
             onStatus?.invoke("Grant Bluetooth permission (Step 2)")
             return false

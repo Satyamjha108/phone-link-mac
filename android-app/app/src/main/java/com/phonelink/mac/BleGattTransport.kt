@@ -61,6 +61,10 @@ object BleGattTransport {
         onConnectedReady: (String) -> Unit,
         onLineReceived: (String) -> Unit
     ): Boolean {
+        if (PhoneLinkClient.isWireGuardOrTunnelActive(context)) {
+            Log.i(TAG, "WireGuard/VPN tunnel active — skipping Bluetooth LE fallback.")
+            return false
+        }
         if (!hasBlePermissions(context)) {
             onStatus("Grant Bluetooth Scan & Connect permissions")
             return false
@@ -68,8 +72,7 @@ object BleGattTransport {
         val mgr = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter: BluetoothAdapter? = mgr?.adapter
         if (adapter == null || !adapter.isEnabled) {
-            // Check for WireGuard / Azure tunnel reachable host before asking for Bluetooth
-            if (PhoneLinkClient.currentHost.contains("10.77.77.")) {
+            if (PhoneLinkClient.isWireGuardOrTunnelActive(context)) {
                 Log.i(TAG, "WireGuard/Azure tunnel host found, skipping Bluetooth-on requirement.")
                 return false
             }
